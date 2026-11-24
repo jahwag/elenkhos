@@ -251,3 +251,9 @@ allow	Bash	date -u +%Y-%m-%d
 allow	Bash	cat x | xargs grep -l foo
 allow	Bash	cat /tmp/elenkhos.abc123/round-1.md
 allow	Bash	git --version
+allow	Bash	awk -F'latency_ms=' '$2>2000' ops/logs/payments.log
+allow	Bash	awk '$1=="a" || $2>3 {print $1}' f
+block	Bash	awk '{print $1 > "out"}' f
+block	Bash	awk '{printf "%s", $1 >> "x"}' f
+block	Bash	awk '{print $1 | "sh"}' f
+block	Bash	awk '{print | "sh"}' f

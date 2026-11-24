@@ -477,8 +477,10 @@ def h_awk(args, depth):
     if not progs:
         bad("awk without a program")
     for p in progs:
-        if re.search(r"\bsystem\s*\(|[|>]|getline|@load|@include|\bfflush\b", p):
-            bad("awk program with system()/pipes/redirection/getline/extensions")
+        # '>' is a comparison in patterns/conditions but a file redirection inside print/printf;
+        # '||' is logical OR but a lone '|' pipes to a command.
+        if re.search(r"\bsystem\s*\(|(?<!\|)\|(?!\|)|\bprintf?\b[^;}\n]*>|getline|@load|@include|\bfflush\b", p):
+            bad("awk program with system()/pipes/print redirection/getline/extensions")
 
 
 def h_xargs(args, depth):
