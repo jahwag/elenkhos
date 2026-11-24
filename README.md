@@ -72,6 +72,23 @@ pipelines, infra, and public APIs get `deep`).
 can still merge over a `DON'T SHIP`, but the dissent stays on record. After fixes, the reviewer
 re-checks them for up to 3 loops.
 
+## Suggested workflow
+
+elenkhos reviews work that exists. For the step before that, planning a ticket, pair it with
+a cooperative interviewing skill. We use
+[`grilling`](https://github.com/mattpocock/skills/tree/main/skills/productivity/grilling) from
+[mattpocock/skills](https://github.com/mattpocock/skills):
+
+1. **Plan with `grilling`.** Interview the ticket into a plan, one round of open decisions at a
+   time: scope, approach, edge cases, acceptance criteria. Save the plan.
+2. **Build.**
+3. **Cross-examine with `/elenkhos`** (or let Claude run `--self`). The plan's decisions and
+   acceptance criteria become claims that elenkhos checks the implementation against, alongside
+   everything it digs up from code, history, data and logs.
+
+grilling asks *what do you want?*; elenkhos asks *prove it*. Use the first to decide and the
+second to verify.
+
 ## Read-only guard
 
 `hooks/readonly-guard.py` gates Bash, Write/Edit and MCP calls. It is **inert** except:
