@@ -9,6 +9,7 @@ Active only when ELENKHOS_AUTO=1 or `<project>/.claude/elenkhos-auto` exists. Th
     with the same instruction.
 Nudges at most once per batch of edits; never loops (honours stop_hook_active).
 """
+
 from __future__ import annotations
 
 import json
@@ -66,8 +67,13 @@ def scan(transcript_path: str):
             msg = e.get("message") or {}
             content = msg.get("content")
             if e.get("type") == "user":
-                text = content if isinstance(content, str) else " ".join(
-                    b.get("text", "") for b in (content or []) if isinstance(b, dict) and b.get("type") == "text")
+                text = (
+                    content
+                    if isinstance(content, str)
+                    else " ".join(
+                        b.get("text", "") for b in (content or []) if isinstance(b, dict) and b.get("type") == "text"
+                    )
+                )
                 if re.search(r"<command-name>/?(elenkhos:)?elenkhos</command-name>|^\s*/(elenkhos:)?elenkhos\b", text or ""):
                     last_review, edits = i, []
                 continue
@@ -148,11 +154,17 @@ def main() -> int:
         _, edits, last_text = scan(data.get("transcript_path", ""))
         if not edits or TRIVIAL_RE.search(last_text or ""):
             return 0
-        print(json.dumps({"hookSpecificOutput": {
-            "hookEventName": "PreToolUse",
-            "permissionDecision": "deny",
-            "permissionDecisionReason": reason(edits),
-        }}))
+        print(
+            json.dumps(
+                {
+                    "hookSpecificOutput": {
+                        "hookEventName": "PreToolUse",
+                        "permissionDecision": "deny",
+                        "permissionDecisionReason": reason(edits),
+                    }
+                }
+            )
+        )
         return 0
     return 0
 

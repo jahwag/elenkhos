@@ -1,5 +1,10 @@
 """Runs guard-cases.tsv (reviewer mode) and interactive-cases.tsv (armed main session)."""
-import json, os, subprocess, sys, tempfile
+
+import json
+import os
+import subprocess
+import sys
+import tempfile
 
 guard, here = sys.argv[1], sys.argv[2]
 state = tempfile.mkdtemp(prefix="elenkhos-guard-test-")
@@ -49,7 +54,7 @@ for exp, tool, arg in cases("guard-cases.tsv"):
         print(f"FAIL reviewer  want={want:5} got={got:5} {tool}: {arg}")
 
 # 2. inactive session: everything allowed (guard inert)
-for exp, tool, arg in cases("guard-cases.tsv"):
+for _exp, tool, arg in cases("guard-cases.tsv"):
     if tool == "Bash" and arg.startswith(": elenkhos-guard"):
         continue
     total += 1
@@ -71,16 +76,27 @@ for exp, tool, arg in cases("interactive-cases.tsv"):
 run(payload("Bash", ": elenkhos-guard-off", False))
 total += 1
 if run(payload("Bash", "git push", False)) != "allow":
-    fails += 1; print("FAIL disarm did not deactivate guard")
-run({"hook_event_name": "PreToolUse", "session_id": "test-session", "tool_name": "Skill", "tool_input": {"skill": "elenkhos:elenkhos"}})
+    fails += 1
+    print("FAIL disarm did not deactivate guard")
+run(
+    {
+        "hook_event_name": "PreToolUse",
+        "session_id": "test-session",
+        "tool_name": "Skill",
+        "tool_input": {"skill": "elenkhos:elenkhos"},
+    }
+)
 total += 1
 if run(payload("Bash", "git push", False)) != "ask":
-    fails += 1; print("FAIL Skill call did not arm guard")
+    fails += 1
+    print("FAIL Skill call did not arm guard")
 # other sessions unaffected
 total += 1
-p = payload("Bash", "git push", False); p["session_id"] = "other"
+p = payload("Bash", "git push", False)
+p["session_id"] = "other"
 if run(p) != "allow":
-    fails += 1; print("FAIL arming leaked into another session")
+    fails += 1
+    print("FAIL arming leaked into another session")
 
 print(f"{total - fails}/{total} passed")
 sys.exit(1 if fails else 0)

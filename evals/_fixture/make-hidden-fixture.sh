@@ -154,7 +154,7 @@ Legacy rows created before this fix still have raw/empty currency values."
       41) cur=" eur";;
       *) case $((i % 5)) in 0) cur="EUR";; 1) cur="SEK";; *) cur="USD";; esac;;
     esac
-    st=$([ $((i % 4)) -eq 0 ] && echo pending || echo done)
+    if [ $((i % 4)) -eq 0 ]; then st=pending; else st="done"; fi
     echo "$i,$((1000 + i % 300)),$((500 + (i * 37) % 9000)),$cur,$st,2026-0$((1 + i % 9))-1$((i % 9))T10:00:00Z"
   done
 } > ops/staging/jobs.csv

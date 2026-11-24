@@ -24,6 +24,7 @@ Known limits: side effects hidden inside server-side functions (SELECT my_fn()),
 system's own config, and anything not expressible as shell text. A guard against accidents and
 overreach, not a sandbox against a hostile process.
 """
+
 from __future__ import annotations
 
 import json
@@ -56,9 +57,7 @@ def _safe_id(session_id: str) -> str:
 
 
 def arm(session_id: str) -> None:
-    (state_dir() / f"{_safe_id(session_id)}.json").write_text(
-        json.dumps({"armed_at": time.time()})
-    )
+    (state_dir() / f"{_safe_id(session_id)}.json").write_text(json.dumps({"armed_at": time.time()}))
 
 
 def disarm(session_id: str) -> None:
@@ -99,7 +98,7 @@ def in_round_dir(path: str) -> bool:
     rp = os.path.realpath(os.path.expanduser(path))
     for root in tmp_roots():
         prefix = root + "/elenkhos."
-        if rp.startswith(prefix) and "/" in rp[len(prefix):]:
+        if rp.startswith(prefix) and "/" in rp[len(prefix) :]:
             return True
     return False
 
@@ -117,7 +116,9 @@ def redirect_target_ok(target: str) -> bool:
 # --------------------------------------------------------------------------
 # SQL / query checks
 # --------------------------------------------------------------------------
-SQL_READ_START = re.compile(r"^\s*(\(?\s*select|with|show|explain|describe|desc|values|table|\\d\w*|\\l|\\dt|pragma\s+table_info)\b", re.I)
+SQL_READ_START = re.compile(
+    r"^\s*(\(?\s*select|with|show|explain|describe|desc|values|table|\\d\w*|\\l|\\dt|pragma\s+table_info)\b", re.I
+)
 SQL_WRITE_WORDS = re.compile(
     r"\b(insert|update|delete|drop|alter|create|truncate|grant|revoke|merge|copy|call|do|vacuum|reindex|"
     r"cluster|lock|attach|detach|replace\s+(into|table)|upsert|rename|optimize|kill|system(?!\.)|set\s+role|into|notify|listen|"
@@ -153,13 +154,50 @@ MONGO_WRITE = re.compile(
     r"findAndModify|findOneAnd\w+|\$out|\$merge|eval|shutdown\w*|copyDatabase|runCommand|adminCommand|load|"
     r"require|process|child_process|exec\w*|spawn\w*|fs)(?![\w$])"
 )
-MONGO_READ = re.compile(r"\b(find|findOne|aggregate|count|countDocuments|estimatedDocumentCount|distinct|getCollectionNames|stats|getIndexes|explain|show)\b")
+MONGO_READ = re.compile(
+    r"\b(find|findOne|aggregate|count|countDocuments|estimatedDocumentCount|distinct|getCollectionNames|stats|getIndexes|explain|show)\b"
+)
 
 REDIS_READ = {
-    "get", "mget", "keys", "scan", "sscan", "hscan", "zscan", "ttl", "pttl", "type", "exists", "strlen",
-    "hget", "hgetall", "hkeys", "hvals", "hlen", "hmget", "llen", "lrange", "lindex", "scard", "smembers",
-    "sismember", "zcard", "zrange", "zrangebyscore", "zscore", "zrank", "info", "dbsize", "ping",
-    "xlen", "xrange", "xrevrange", "xinfo", "slowlog", "config", "client",
+    "get",
+    "mget",
+    "keys",
+    "scan",
+    "sscan",
+    "hscan",
+    "zscan",
+    "ttl",
+    "pttl",
+    "type",
+    "exists",
+    "strlen",
+    "hget",
+    "hgetall",
+    "hkeys",
+    "hvals",
+    "hlen",
+    "hmget",
+    "llen",
+    "lrange",
+    "lindex",
+    "scard",
+    "smembers",
+    "sismember",
+    "zcard",
+    "zrange",
+    "zrangebyscore",
+    "zscore",
+    "zrank",
+    "info",
+    "dbsize",
+    "ping",
+    "xlen",
+    "xrange",
+    "xrevrange",
+    "xinfo",
+    "slowlog",
+    "config",
+    "client",
 }
 
 
@@ -184,26 +222,168 @@ SYSTEM_BIN_DIRS = {"/bin", "/usr/bin", "/usr/local/bin", "/sbin", "/usr/sbin", "
 # accepted. Everything else on the allowlist has a handler that allowlists flags (or, for a few tools
 # whose ONLY writing option is well known, denies exactly that option; see ENUMERATED below).
 INERT = {
-    "cat", "ls", "head", "tail", "wc", "grep", "egrep", "fgrep", "zgrep", "diff", "cmp", "stat", "pwd",
-    "echo", "printf", "true", "false", "which", "type", "uname", "whoami", "id", "cut", "tr", "column",
-    "nl", "basename", "dirname", "realpath", "readlink", "du", "df", "ps", "free", "uptime", "md5sum",
-    "sha1sum", "sha256sum", "sha512sum", "base64", "od", "hexdump", "strings", "test", "[", "sleep",
-    "comm", "paste", "fold", "rev", "tac", "expand", "fmt", "seq", "lsof", "netstat", "dig", "nslookup",
-    "host", "ping", "zcat", "bzcat", "xzcat", "printenv", "getent", "nproc", "lscpu", "lsblk", "jq",
+    "cat",
+    "ls",
+    "head",
+    "tail",
+    "wc",
+    "grep",
+    "egrep",
+    "fgrep",
+    "zgrep",
+    "diff",
+    "cmp",
+    "stat",
+    "pwd",
+    "echo",
+    "printf",
+    "true",
+    "false",
+    "which",
+    "type",
+    "uname",
+    "whoami",
+    "id",
+    "cut",
+    "tr",
+    "column",
+    "nl",
+    "basename",
+    "dirname",
+    "realpath",
+    "readlink",
+    "du",
+    "df",
+    "ps",
+    "free",
+    "uptime",
+    "md5sum",
+    "sha1sum",
+    "sha256sum",
+    "sha512sum",
+    "base64",
+    "od",
+    "hexdump",
+    "strings",
+    "test",
+    "[",
+    "sleep",
+    "comm",
+    "paste",
+    "fold",
+    "rev",
+    "tac",
+    "expand",
+    "fmt",
+    "seq",
+    "lsof",
+    "netstat",
+    "dig",
+    "nslookup",
+    "host",
+    "ping",
+    "zcat",
+    "bzcat",
+    "xzcat",
+    "printenv",
+    "getent",
+    "nproc",
+    "lscpu",
+    "lsblk",
+    "jq",
 }
 HANDLED = {
-    "cd", "find", "sed", "awk", "gawk", "xargs", "tee", "sort", "uniq", "tree", "file", "xxd", "date",
-    "hostname", "ss", "dmesg", "journalctl", "rg", "yq", "git", "gh", "curl", "wget", "ssh", "docker",
-    "podman", "kubectl", "psql", "clickhouse-client", "clickhouse", "mysql", "sqlite3", "mongosh", "mongo",
-    "redis-cli", "aws", "gcloud", "az", "hcloud", "stripe", "helm", "wrangler", "terraform", "tofu", "npm",
-    "pnpm", "yarn", "pip", "pip3", "uv", "go", "tar", "unzip", "gzip", "systemctl", "openssl", "mount", "jj",
+    "cd",
+    "find",
+    "sed",
+    "awk",
+    "gawk",
+    "xargs",
+    "tee",
+    "sort",
+    "uniq",
+    "tree",
+    "file",
+    "xxd",
+    "date",
+    "hostname",
+    "ss",
+    "dmesg",
+    "journalctl",
+    "rg",
+    "yq",
+    "git",
+    "gh",
+    "curl",
+    "wget",
+    "ssh",
+    "docker",
+    "podman",
+    "kubectl",
+    "psql",
+    "clickhouse-client",
+    "clickhouse",
+    "mysql",
+    "sqlite3",
+    "mongosh",
+    "mongo",
+    "redis-cli",
+    "aws",
+    "gcloud",
+    "az",
+    "hcloud",
+    "stripe",
+    "helm",
+    "wrangler",
+    "terraform",
+    "tofu",
+    "npm",
+    "pnpm",
+    "yarn",
+    "pip",
+    "pip3",
+    "uv",
+    "go",
+    "tar",
+    "unzip",
+    "gzip",
+    "systemctl",
+    "openssl",
+    "mount",
+    "jj",
 }
 # Tools that read config/credential helpers/plugins from a path or cwd: never let them reference a
 # temp dir (where the reviewer can write files), or a planted config could execute code.
 CONFIG_SENSITIVE = {
-    "git", "gh", "kubectl", "helm", "docker", "podman", "terraform", "tofu", "npm", "pnpm", "yarn", "go",
-    "aws", "gcloud", "az", "wrangler", "psql", "mysql", "sqlite3", "mongosh", "mongo", "redis-cli",
-    "clickhouse-client", "clickhouse", "hcloud", "stripe", "jj", "ssh", "openssl",
+    "git",
+    "gh",
+    "kubectl",
+    "helm",
+    "docker",
+    "podman",
+    "terraform",
+    "tofu",
+    "npm",
+    "pnpm",
+    "yarn",
+    "go",
+    "aws",
+    "gcloud",
+    "az",
+    "wrangler",
+    "psql",
+    "mysql",
+    "sqlite3",
+    "mongosh",
+    "mongo",
+    "redis-cli",
+    "clickhouse-client",
+    "clickhouse",
+    "hcloud",
+    "stripe",
+    "jj",
+    "ssh",
+    "openssl",
 }
 ENV_ALLOWED = re.compile(
     r"^(TZ|LANG|LC_[A-Z]+|NO_COLOR|TERM|COLUMNS|LINES|PGHOST|PGPORT|PGUSER|PGDATABASE|PGPASSWORD|PGSSLMODE|"
@@ -316,7 +496,7 @@ def parse_flags(args, name, short_noarg="", short_arg="", long_noarg=(), long_ar
     while i < len(args):
         a = args[i]
         if a == "--":
-            pos.extend(args[i + 1:])
+            pos.extend(args[i + 1 :])
             break
         if a.startswith("--") and len(a) > 2:
             k, eq, v = a.partition("=")
@@ -339,7 +519,7 @@ def parse_flags(args, name, short_noarg="", short_arg="", long_noarg=(), long_ar
                     opts.append(("-" + c, None))
                     j += 1
                 elif c in short_arg:
-                    v = a[j + 1:]
+                    v = a[j + 1 :]
                     if not v:
                         if i + 1 >= len(args):
                             bad(f"{name}: -{c} needs a value")
@@ -352,7 +532,7 @@ def parse_flags(args, name, short_noarg="", short_arg="", long_noarg=(), long_ar
         else:
             pos.append(a)
             if stop_at_positional:
-                pos.extend(args[i + 1:])
+                pos.extend(args[i + 1 :])
                 break
         i += 1
     return opts, pos
@@ -458,10 +638,24 @@ def sed_script_safe(s: str) -> bool:
 
 
 def h_sed(args, depth):
-    opts, pos = parse_flags(args, "sed", short_noarg="nErsuz", short_arg="e",
-                            long_noarg=("--quiet", "--silent", "--regexp-extended", "--separate", "--unbuffered",
-                                        "--null-data", "--posix", "--sandbox", "--debug"),
-                            long_arg=("--expression",))
+    opts, pos = parse_flags(
+        args,
+        "sed",
+        short_noarg="nErsuz",
+        short_arg="e",
+        long_noarg=(
+            "--quiet",
+            "--silent",
+            "--regexp-extended",
+            "--separate",
+            "--unbuffered",
+            "--null-data",
+            "--posix",
+            "--sandbox",
+            "--debug",
+        ),
+        long_arg=("--expression",),
+    )
     scripts = vals(opts, "-e", "--expression") or pos[:1]
     if not scripts:
         bad("sed without a script")
@@ -471,8 +665,13 @@ def h_sed(args, depth):
 
 
 def h_awk(args, depth):
-    opts, pos = parse_flags(args, "awk", short_arg="Fve", long_arg=("--field-separator", "--assign", "--source"),
-                            long_noarg=("--posix", "--traditional", "--re-interval", "--characters-as-bytes"))
+    opts, pos = parse_flags(
+        args,
+        "awk",
+        short_arg="Fve",
+        long_arg=("--field-separator", "--assign", "--source"),
+        long_noarg=("--posix", "--traditional", "--re-interval", "--characters-as-bytes"),
+    )
     progs = vals(opts, "-e", "--source") or pos[:1]
     if not progs:
         bad("awk without a program")
@@ -484,10 +683,15 @@ def h_awk(args, depth):
 
 
 def h_xargs(args, depth):
-    opts, pos = parse_flags(args, "xargs", short_noarg="0rt", short_arg="IndLsEP",
-                            long_noarg=("--null", "--no-run-if-empty", "--verbose"),
-                            long_arg=("--max-args", "--delimiter", "--max-lines", "--max-procs", "--replace"),
-                            stop_at_positional=True)
+    opts, pos = parse_flags(
+        args,
+        "xargs",
+        short_noarg="0rt",
+        short_arg="IndLsEP",
+        long_noarg=("--null", "--no-run-if-empty", "--verbose"),
+        long_arg=("--max-args", "--delimiter", "--max-lines", "--max-procs", "--replace"),
+        stop_at_positional=True,
+    )
     if not pos:
         bad("xargs without a command")
     check_segment(pos, depth + 1)
@@ -501,18 +705,42 @@ def h_tee(args, depth):
 
 
 def h_sort(args, depth):
-    parse_flags(args, "sort", short_noarg="bdfgiMhnRrVcCsuzm", short_arg="ktS",
-                long_noarg=("--ignore-leading-blanks", "--dictionary-order", "--ignore-case", "--general-numeric-sort",
-                            "--ignore-nonprinting", "--month-sort", "--human-numeric-sort", "--numeric-sort",
-                            "--random-sort", "--reverse", "--version-sort", "--check", "--merge", "--stable",
-                            "--unique", "--zero-terminated"),
-                long_arg=("--key", "--field-separator", "--buffer-size", "--parallel", "--sort"))
+    parse_flags(
+        args,
+        "sort",
+        short_noarg="bdfgiMhnRrVcCsuzm",
+        short_arg="ktS",
+        long_noarg=(
+            "--ignore-leading-blanks",
+            "--dictionary-order",
+            "--ignore-case",
+            "--general-numeric-sort",
+            "--ignore-nonprinting",
+            "--month-sort",
+            "--human-numeric-sort",
+            "--numeric-sort",
+            "--random-sort",
+            "--reverse",
+            "--version-sort",
+            "--check",
+            "--merge",
+            "--stable",
+            "--unique",
+            "--zero-terminated",
+        ),
+        long_arg=("--key", "--field-separator", "--buffer-size", "--parallel", "--sort"),
+    )
 
 
 def h_uniq(args, depth):
-    _, pos = parse_flags(args, "uniq", short_noarg="cdDuiz", short_arg="fsw",
-                         long_noarg=("--count", "--repeated", "--unique", "--ignore-case", "--zero-terminated"),
-                         long_arg=("--skip-fields", "--skip-chars", "--check-chars", "--all-repeated", "--group"))
+    _, pos = parse_flags(
+        args,
+        "uniq",
+        short_noarg="cdDuiz",
+        short_arg="fsw",
+        long_noarg=("--count", "--repeated", "--unique", "--ignore-case", "--zero-terminated"),
+        long_arg=("--skip-fields", "--skip-chars", "--check-chars", "--all-repeated", "--group"),
+    )
     if len(pos) > 1:
         bad("uniq with an OUTPUT file operand")
 
@@ -559,8 +787,16 @@ def h_dmesg(args, depth):
 def h_journalctl(args, depth):
     for a in args:
         k = a.split("=")[0]
-        if k.startswith("--vacuum") or k in ("--rotate", "--flush", "--sync", "--relinquish-var", "--smart-relinquish-var",
-                                             "--setup-keys", "--update-catalog", "--new-id128"):
+        if k.startswith("--vacuum") or k in (
+            "--rotate",
+            "--flush",
+            "--sync",
+            "--relinquish-var",
+            "--smart-relinquish-var",
+            "--setup-keys",
+            "--update-catalog",
+            "--new-id128",
+        ):
             bad(f"journalctl {k} changes journal state")
 
 
@@ -577,9 +813,31 @@ def h_yq(args, depth):
 
 
 GIT_READ = {
-    "log", "show", "diff", "blame", "status", "fetch", "ls-files", "ls-tree", "ls-remote", "rev-parse",
-    "rev-list", "grep", "cat-file", "describe", "shortlog", "show-ref", "for-each-ref", "merge-base",
-    "name-rev", "whatchanged", "range-diff", "cherry", "count-objects", "check-ignore", "annotate",
+    "log",
+    "show",
+    "diff",
+    "blame",
+    "status",
+    "fetch",
+    "ls-files",
+    "ls-tree",
+    "ls-remote",
+    "rev-parse",
+    "rev-list",
+    "grep",
+    "cat-file",
+    "describe",
+    "shortlog",
+    "show-ref",
+    "for-each-ref",
+    "merge-base",
+    "name-rev",
+    "whatchanged",
+    "range-diff",
+    "cherry",
+    "count-objects",
+    "check-ignore",
+    "annotate",
 }
 
 
@@ -591,26 +849,59 @@ def h_git(args, depth):
         if a in ("-C", "--git-dir", "--work-tree", "--namespace"):
             i += 2
             continue
-        if k in ("--git-dir", "--work-tree", "--namespace") or a in ("--no-pager", "-P", "--no-optional-locks",
-                                                                      "--literal-pathspecs", "--exec-path", "--bare", "--version"):
+        if k in ("--git-dir", "--work-tree", "--namespace") or a in (
+            "--no-pager",
+            "-P",
+            "--no-optional-locks",
+            "--literal-pathspecs",
+            "--exec-path",
+            "--bare",
+            "--version",
+        ):
             i += 1
             continue
         bad(f"git global option {k} is not on the read-only allowlist (-c/--config-env/--exec-path=/-p can run programs)")
     if i >= len(args):
         return
-    sub, rest = args[i], args[i + 1:]
+    sub, rest = args[i], args[i + 1 :]
     for a in rest:
         k = a.split("=")[0]
-        if k.startswith("--output") or k in ("--upload-pack", "--open-files-in-pager", "--exec", "--receive-pack") \
-                or (sub == "grep" and a.startswith("-O")) or (sub in ("fetch", "ls-remote") and a == "-u"):
+        if (
+            k.startswith("--output")
+            or k in ("--upload-pack", "--open-files-in-pager", "--exec", "--receive-pack")
+            or (sub == "grep" and a.startswith("-O"))
+            or (sub in ("fetch", "ls-remote") and a == "-u")
+        ):
             bad(f"git {sub} {k} writes files or runs a program")
     if sub in GIT_READ:
         if sub == "fetch" and any(a in ("--prune", "-p", "--prune-tags", "-P") for a in rest):
             bad("git fetch --prune deletes refs")
         return
-    if sub == "branch" and all(a.startswith("-") for a in rest) and not any(
-        a in ("-d", "-D", "-m", "-M", "-c", "-C", "--delete", "--move", "--copy", "-f", "--force", "-u",
-              "--set-upstream-to", "--unset-upstream", "--edit-description") for a in rest):
+    if (
+        sub == "branch"
+        and all(a.startswith("-") for a in rest)
+        and not any(
+            a
+            in (
+                "-d",
+                "-D",
+                "-m",
+                "-M",
+                "-c",
+                "-C",
+                "--delete",
+                "--move",
+                "--copy",
+                "-f",
+                "--force",
+                "-u",
+                "--set-upstream-to",
+                "--unset-upstream",
+                "--edit-description",
+            )
+            for a in rest
+        )
+    ):
         return
     if sub == "tag" and (not rest or rest[0] in ("-l", "--list", "-n")):
         return
@@ -626,12 +917,35 @@ def h_git(args, depth):
 
 
 GH_READ = {
-    ("pr", "view"), ("pr", "diff"), ("pr", "checks"), ("pr", "list"), ("pr", "status"),
-    ("issue", "view"), ("issue", "list"), ("issue", "status"), ("run", "view"), ("run", "list"),
-    ("run", "watch"), ("repo", "view"), ("repo", "list"), ("release", "view"), ("release", "list"),
-    ("workflow", "list"), ("workflow", "view"), ("auth", "status"), ("search", "code"), ("search", "issues"),
-    ("search", "prs"), ("search", "repos"), ("search", "commits"), ("cache", "list"), ("label", "list"),
-    ("secret", "list"), ("variable", "list"), ("ruleset", "list"), ("ruleset", "view"),
+    ("pr", "view"),
+    ("pr", "diff"),
+    ("pr", "checks"),
+    ("pr", "list"),
+    ("pr", "status"),
+    ("issue", "view"),
+    ("issue", "list"),
+    ("issue", "status"),
+    ("run", "view"),
+    ("run", "list"),
+    ("run", "watch"),
+    ("repo", "view"),
+    ("repo", "list"),
+    ("release", "view"),
+    ("release", "list"),
+    ("workflow", "list"),
+    ("workflow", "view"),
+    ("auth", "status"),
+    ("search", "code"),
+    ("search", "issues"),
+    ("search", "prs"),
+    ("search", "repos"),
+    ("search", "commits"),
+    ("cache", "list"),
+    ("label", "list"),
+    ("secret", "list"),
+    ("variable", "list"),
+    ("ruleset", "list"),
+    ("ruleset", "view"),
 }
 
 
@@ -640,10 +954,24 @@ def h_gh(args, depth):
     if not pos:
         return
     if pos[0] == "api":
-        opts, _ = parse_flags(args[args.index("api") + 1:], "gh api", short_noarg="iq", short_arg="XHfFtp",
-                              long_noarg=("--include", "--paginate", "--silent", "--verbose", "--slurp"),
-                              long_arg=("--method", "--header", "--field", "--raw-field", "--jq", "--template",
-                                        "--hostname", "--preview", "--cache"))
+        opts, _ = parse_flags(
+            args[args.index("api") + 1 :],
+            "gh api",
+            short_noarg="iq",
+            short_arg="XHfFtp",
+            long_noarg=("--include", "--paginate", "--silent", "--verbose", "--slurp"),
+            long_arg=(
+                "--method",
+                "--header",
+                "--field",
+                "--raw-field",
+                "--jq",
+                "--template",
+                "--hostname",
+                "--preview",
+                "--cache",
+            ),
+        )
         methods = [m.upper() for m in vals(opts, "-X", "--method")]
         if any(m not in ("GET", "HEAD") for m in methods):
             bad("gh api with a non-GET method")
@@ -663,15 +991,68 @@ def h_gh(args, depth):
 
 def h_curl(args, depth):
     opts, pos = parse_flags(
-        args, "curl", short_noarg="sSfLiIvkG46q", short_arg="HmuAebXowxrUED",
-        long_noarg=("--silent", "--show-error", "--fail", "--fail-with-body", "--location", "--include", "--head",
-                    "--verbose", "--insecure", "--get", "--compressed", "--http1.0", "--http1.1", "--http2",
-                    "--http3", "--ipv4", "--ipv6", "--globoff", "--no-progress-meter", "--raw", "--no-buffer",
-                    "--tlsv1.2", "--tlsv1.3", "--location-trusted", "--path-as-is", "--no-keepalive", "--disable"),
-        long_arg=("--header", "--max-time", "--connect-timeout", "--user", "--user-agent", "--referer", "--cookie",
-                  "--request", "--output", "--url", "--proxy", "--range", "--retry", "--retry-delay",
-                  "--retry-max-time", "--write-out", "--cert", "--cacert", "--key", "--resolve", "--connect-to",
-                  "--max-redirs", "--dump-header", "--oauth2-bearer", "--aws-sigv4", "--proxy-user"))
+        args,
+        "curl",
+        short_noarg="sSfLiIvkG46q",
+        short_arg="HmuAebXowxrUED",
+        long_noarg=(
+            "--silent",
+            "--show-error",
+            "--fail",
+            "--fail-with-body",
+            "--location",
+            "--include",
+            "--head",
+            "--verbose",
+            "--insecure",
+            "--get",
+            "--compressed",
+            "--http1.0",
+            "--http1.1",
+            "--http2",
+            "--http3",
+            "--ipv4",
+            "--ipv6",
+            "--globoff",
+            "--no-progress-meter",
+            "--raw",
+            "--no-buffer",
+            "--tlsv1.2",
+            "--tlsv1.3",
+            "--location-trusted",
+            "--path-as-is",
+            "--no-keepalive",
+            "--disable",
+        ),
+        long_arg=(
+            "--header",
+            "--max-time",
+            "--connect-timeout",
+            "--user",
+            "--user-agent",
+            "--referer",
+            "--cookie",
+            "--request",
+            "--output",
+            "--url",
+            "--proxy",
+            "--range",
+            "--retry",
+            "--retry-delay",
+            "--retry-max-time",
+            "--write-out",
+            "--cert",
+            "--cacert",
+            "--key",
+            "--resolve",
+            "--connect-to",
+            "--max-redirs",
+            "--dump-header",
+            "--oauth2-bearer",
+            "--aws-sigv4",
+            "--proxy-user",
+        ),
+    )
     for m in vals(opts, "-X", "--request"):
         if m.upper() not in ("GET", "HEAD", "OPTIONS"):
             bad(f"curl -X {m}")
@@ -683,29 +1064,63 @@ def h_curl(args, depth):
 
 
 def h_wget(args, depth):
-    opts, pos = parse_flags(args, "wget", short_noarg="qS46", short_arg="OTUt",
-                            long_noarg=("--quiet", "--server-response", "--no-check-certificate", "--no-verbose",
-                                        "--spider", "--inet4-only", "--inet6-only"),
-                            long_arg=("--output-document", "--timeout", "--header", "--user-agent", "--tries",
-                                      "--user", "--password", "--max-redirect"))
+    opts, pos = parse_flags(
+        args,
+        "wget",
+        short_noarg="qS46",
+        short_arg="OTUt",
+        long_noarg=(
+            "--quiet",
+            "--server-response",
+            "--no-check-certificate",
+            "--no-verbose",
+            "--spider",
+            "--inet4-only",
+            "--inet6-only",
+        ),
+        long_arg=(
+            "--output-document",
+            "--timeout",
+            "--header",
+            "--user-agent",
+            "--tries",
+            "--user",
+            "--password",
+            "--max-redirect",
+        ),
+    )
     outs = vals(opts, "-O", "--output-document")
     if not has(opts, "--spider") and (not outs or any(o != "-" for o in outs)):
         bad("wget must write to stdout (-O -) or use --spider")
 
 
 SSH_SAFE_O = {
-    "connecttimeout", "batchmode", "stricthostkeychecking", "userknownhostsfile", "loglevel",
-    "serveraliveinterval", "serveralivecountmax", "port", "user", "identityfile", "identitiesonly",
-    "connectionattempts", "compression", "hostkeyalgorithms", "pubkeyauthentication",
-    "passwordauthentication", "preferredauthentications", "addressfamily", "requesttty",
+    "connecttimeout",
+    "batchmode",
+    "stricthostkeychecking",
+    "userknownhostsfile",
+    "loglevel",
+    "serveraliveinterval",
+    "serveralivecountmax",
+    "port",
+    "user",
+    "identityfile",
+    "identitiesonly",
+    "connectionattempts",
+    "compression",
+    "hostkeyalgorithms",
+    "pubkeyauthentication",
+    "passwordauthentication",
+    "preferredauthentications",
+    "addressfamily",
+    "requesttty",
 }
 
 
 def h_ssh(args, depth):
-    opts, pos = parse_flags(args, "ssh", short_noarg="46qvTnCtKkaxgG", short_arg="pilJoBbcmeP",
-                            stop_at_positional=True)
+    opts, pos = parse_flags(args, "ssh", short_noarg="46qvTnCtKkaxgG", short_arg="pilJoBbcmeP", stop_at_positional=True)
     for v in vals(opts, "-o"):
-        key = re.split(r"[=\s]", v.strip(), 1)[0].lower()
+        key = re.split(r"[=\s]", v.strip(), maxsplit=1)[0].lower()
         if key not in SSH_SAFE_O:
             bad(f"ssh -o {key} is not on the safe option list (ProxyCommand/LocalCommand/Control* can run programs)")
     if not pos:
@@ -732,14 +1147,18 @@ def h_docker(args, depth):
         bad(f"docker global option {a.split('=')[0]} is not on the read-only allowlist")
     if i >= len(args):
         return
-    sub, rest = args[i], args[i + 1:]
+    sub, rest = args[i], args[i + 1 :]
     if sub in DOCKER_READ:
         if sub == "stats" and "--no-stream" not in rest:
             bad("docker stats without --no-stream never exits")
         if sub == "events" and not any(a.startswith("--until") for a in rest):
             bad("docker events without --until never exits")
         return
-    if sub in ("container", "image", "volume", "network", "system") and rest[:1] and rest[0] in ("ls", "list", "inspect", "df", "logs"):
+    if (
+        sub in ("container", "image", "volume", "network", "system")
+        and rest[:1]
+        and rest[0] in ("ls", "list", "inspect", "df", "logs")
+    ):
         return
     if sub == "compose":
         csub = next((a for a in rest if not a.startswith("-")), "")
@@ -756,7 +1175,7 @@ def h_docker(args, depth):
             j += 1
         if j + 1 >= len(rest):
             bad("docker exec without a command")
-        check_command_string(shlex.join(rest[j + 1:]), depth + 1)
+        check_command_string(shlex.join(rest[j + 1 :]), depth + 1)
         return
     bad(f"docker {sub} is not read-only")
 
@@ -773,7 +1192,7 @@ def h_kubectl(args, depth):
     if sub == "auth" and pos[1:2] == ["can-i"]:
         return
     if sub == "exec" and "--" in args:
-        check_command_string(shlex.join(args[args.index("--") + 1:]), depth + 1)
+        check_command_string(shlex.join(args[args.index("--") + 1 :]), depth + 1)
         return
     bad(f"kubectl {sub} is not read-only")
 
@@ -787,32 +1206,81 @@ def _require_sql(sqls, what):
 
 
 def h_psql(args, depth):
-    opts, pos = parse_flags(args, "psql", short_noarg="XAtqxwWe", short_arg="hpUdcvPFRT",
-                            long_noarg=("--no-psqlrc", "--no-align", "--tuples-only", "--quiet", "--expanded",
-                                        "--csv", "--no-password", "--echo-queries"),
-                            long_arg=("--host", "--port", "--username", "--dbname", "--command", "--set",
-                                      "--variable", "--pset", "--field-separator", "--record-separator"))
+    opts, pos = parse_flags(
+        args,
+        "psql",
+        short_noarg="XAtqxwWe",
+        short_arg="hpUdcvPFRT",
+        long_noarg=(
+            "--no-psqlrc",
+            "--no-align",
+            "--tuples-only",
+            "--quiet",
+            "--expanded",
+            "--csv",
+            "--no-password",
+            "--echo-queries",
+        ),
+        long_arg=(
+            "--host",
+            "--port",
+            "--username",
+            "--dbname",
+            "--command",
+            "--set",
+            "--variable",
+            "--pset",
+            "--field-separator",
+            "--record-separator",
+        ),
+    )
     _require_sql(vals(opts, "-c", "--command"), "psql")
 
 
 def h_clickhouse(args, depth):
     if args[:1] and args[0] in ("client",):
         args = args[1:]
-    opts, _ = parse_flags(args, "clickhouse-client", short_noarg="", short_arg="qhud",
-                          long_noarg=("--secure", "--multiline"),
-                          long_arg=("--query", "--host", "--port", "--user", "--password", "--database", "--format"))
+    opts, _ = parse_flags(
+        args,
+        "clickhouse-client",
+        short_noarg="",
+        short_arg="qhud",
+        long_noarg=("--secure", "--multiline"),
+        long_arg=("--query", "--host", "--port", "--user", "--password", "--database", "--format"),
+    )
     _require_sql(vals(opts, "-q", "--query"), "clickhouse")
 
 
 def h_mysql(args, depth):
-    opts, _ = parse_flags(args, "mysql", short_noarg="BNstrE", short_arg="hPupDe",
-                          long_noarg=("--batch", "--silent", "--skip-column-names", "--table", "--raw", "--vertical"),
-                          long_arg=("--host", "--port", "--user", "--password", "--database", "--execute", "--protocol"))
+    opts, _ = parse_flags(
+        args,
+        "mysql",
+        short_noarg="BNstrE",
+        short_arg="hPupDe",
+        long_noarg=("--batch", "--silent", "--skip-column-names", "--table", "--raw", "--vertical"),
+        long_arg=("--host", "--port", "--user", "--password", "--database", "--execute", "--protocol"),
+    )
     _require_sql(vals(opts, "-e", "--execute"), "mysql")
 
 
-SQLITE_FLAGS = {"-readonly", "-header", "-noheader", "-csv", "-json", "-line", "-column", "-box", "-markdown",
-                "-table", "-list", "-html", "-batch", "-bail", "-echo", "-safe"}
+SQLITE_FLAGS = {
+    "-readonly",
+    "-header",
+    "-noheader",
+    "-csv",
+    "-json",
+    "-line",
+    "-column",
+    "-box",
+    "-markdown",
+    "-table",
+    "-list",
+    "-html",
+    "-batch",
+    "-bail",
+    "-echo",
+    "-safe",
+}
 
 
 def h_sqlite(args, depth):
@@ -835,10 +1303,13 @@ def h_sqlite(args, depth):
 
 
 def h_mongo(args, depth):
-    opts, pos = parse_flags(args, "mongosh", short_arg="up",
-                            long_noarg=("--quiet", "--norc", "--tls", "--nodb"),
-                            long_arg=("--eval", "--host", "--port", "--username", "--password",
-                                      "--authenticationDatabase", "--json"))
+    opts, pos = parse_flags(
+        args,
+        "mongosh",
+        short_arg="up",
+        long_noarg=("--quiet", "--norc", "--tls", "--nodb"),
+        long_arg=("--eval", "--host", "--port", "--username", "--password", "--authenticationDatabase", "--json"),
+    )
     if len(pos) > 1 or any(p.endswith(".js") for p in pos):
         bad("mongosh script files cannot be checked")
     scripts = vals(opts, "--eval")
@@ -850,9 +1321,15 @@ def h_mongo(args, depth):
 
 
 def h_redis(args, depth):
-    opts, pos = parse_flags(args, "redis-cli", short_noarg="c", short_arg="hpanu",
-                            long_noarg=("--tls", "--raw", "--no-raw", "--csv", "--no-auth-warning"),
-                            long_arg=("--user", "--pass"), stop_at_positional=True)
+    opts, pos = parse_flags(
+        args,
+        "redis-cli",
+        short_noarg="c",
+        short_arg="hpanu",
+        long_noarg=("--tls", "--raw", "--no-raw", "--csv", "--no-auth-warning"),
+        long_arg=("--user", "--pass"),
+        stop_at_positional=True,
+    )
     if not pos:
         bad("interactive redis-cli")
     cmd = pos[0].lower()
@@ -862,9 +1339,11 @@ def h_redis(args, depth):
         bad("redis config/client write")
 
 
-WRITE_VERBS = r"\b(create|delete|update|put|set|apply|deploy|run|start|stop|reboot|rm|remove|attach|detach|" \
-              r"modify|publish|invoke|exec|ssh|cp|mv|sync|copy|print-access-token|print-identity-token|get-object|" \
-              r"get-password-data|restore|import|export|enable|disable|tag|untag|login|configure)\b"
+WRITE_VERBS = (
+    r"\b(create|delete|update|put|set|apply|deploy|run|start|stop|reboot|rm|remove|attach|detach|"
+    r"modify|publish|invoke|exec|ssh|cp|mv|sync|copy|print-access-token|print-identity-token|get-object|"
+    r"get-password-data|restore|import|export|enable|disable|tag|untag|login|configure)\b"
+)
 
 
 def _verb_cli(read_words: tuple[str, ...], name: str):
@@ -876,6 +1355,7 @@ def _verb_cli(read_words: tuple[str, ...], name: str):
         if any(re.search(rf"(^|[\s-]){w}($|[\s-])", joined) for w in read_words) and not re.search(WRITE_VERBS, joined):
             return
         bad(f"{name} {' '.join(pos[:3])} is not known read-only")
+
     return h
 
 
@@ -941,7 +1421,18 @@ def h_tar(args, depth):
     if "t" not in flags or not set(flags) <= set("tvfzjJa"):
         bad("tar other than listing (-t[vzjJ]f)")
     for a in args[1:]:
-        if a.startswith("-") and a not in ("-v", "-z", "-j", "-J", "--list", "--verbose", "--gzip", "--bzip2", "--xz", "--wildcards"):
+        if a.startswith("-") and a not in (
+            "-v",
+            "-z",
+            "-j",
+            "-J",
+            "--list",
+            "--verbose",
+            "--gzip",
+            "--bzip2",
+            "--xz",
+            "--wildcards",
+        ):
             bad(f"tar option {a.split('=')[0]} is not on the read-only allowlist")
 
 
@@ -952,15 +1443,29 @@ def h_unzip(args, depth):
 
 
 def h_gzip(args, depth):
-    opts, _ = parse_flags(args, "gzip", short_noarg="cdltqvnN",
-                          long_noarg=("--stdout", "--to-stdout", "--decompress", "--list", "--test", "--quiet", "--verbose"))
+    opts, _ = parse_flags(
+        args,
+        "gzip",
+        short_noarg="cdltqvnN",
+        long_noarg=("--stdout", "--to-stdout", "--decompress", "--list", "--test", "--quiet", "--verbose"),
+    )
     if not has(opts, "-c", "-l", "-t", "--stdout", "--to-stdout", "--list", "--test"):
         bad("gzip without -c/-l/-t rewrites files")
 
 
 def h_systemctl(args, depth):
     pos = [a for a in args if not a.startswith("-")]
-    if pos[:1] and pos[0] in ("status", "show", "list-units", "list-timers", "is-active", "is-enabled", "is-failed", "cat", "list-unit-files"):
+    if pos[:1] and pos[0] in (
+        "status",
+        "show",
+        "list-units",
+        "list-timers",
+        "is-active",
+        "is-enabled",
+        "is-failed",
+        "cat",
+        "list-unit-files",
+    ):
         return
     bad("systemctl other than status/show/list")
 
@@ -979,29 +1484,72 @@ def h_mount(args, depth):
 
 
 def h_jj(args, depth):
-    if args[:1] and args[0] in ("log", "show", "diff", "status", "st") :
+    if args[:1] and args[0] in ("log", "show", "diff", "status", "st"):
         return
     bad("jj subcommand not read-only")
 
 
 HANDLERS = {
-    "cd": h_cd, "find": h_find, "sed": h_sed, "awk": h_awk, "gawk": h_awk, "xargs": h_xargs, "tee": h_tee,
-    "sort": h_sort, "uniq": h_uniq, "tree": h_tree, "file": h_file, "xxd": h_xxd, "date": h_date,
-    "hostname": h_hostname, "ss": h_ss, "dmesg": h_dmesg, "journalctl": h_journalctl, "rg": h_rg, "yq": h_yq,
-    "git": h_git, "gh": h_gh, "curl": h_curl, "wget": h_wget, "ssh": h_ssh, "docker": h_docker,
-    "podman": h_docker, "kubectl": h_kubectl, "psql": h_psql, "clickhouse-client": h_clickhouse,
-    "clickhouse": h_clickhouse, "mysql": h_mysql, "sqlite3": h_sqlite, "mongosh": h_mongo, "mongo": h_mongo,
+    "cd": h_cd,
+    "find": h_find,
+    "sed": h_sed,
+    "awk": h_awk,
+    "gawk": h_awk,
+    "xargs": h_xargs,
+    "tee": h_tee,
+    "sort": h_sort,
+    "uniq": h_uniq,
+    "tree": h_tree,
+    "file": h_file,
+    "xxd": h_xxd,
+    "date": h_date,
+    "hostname": h_hostname,
+    "ss": h_ss,
+    "dmesg": h_dmesg,
+    "journalctl": h_journalctl,
+    "rg": h_rg,
+    "yq": h_yq,
+    "git": h_git,
+    "gh": h_gh,
+    "curl": h_curl,
+    "wget": h_wget,
+    "ssh": h_ssh,
+    "docker": h_docker,
+    "podman": h_docker,
+    "kubectl": h_kubectl,
+    "psql": h_psql,
+    "clickhouse-client": h_clickhouse,
+    "clickhouse": h_clickhouse,
+    "mysql": h_mysql,
+    "sqlite3": h_sqlite,
+    "mongosh": h_mongo,
+    "mongo": h_mongo,
     "redis-cli": h_redis,
-    "aws": _verb_cli(("describe-[\\w-]+", "list-[\\w-]+", "get-[\\w-]+", "ls", "tail", "filter-log-events", "lookup-events"), "aws"),
+    "aws": _verb_cli(
+        ("describe-[\\w-]+", "list-[\\w-]+", "get-[\\w-]+", "ls", "tail", "filter-log-events", "lookup-events"), "aws"
+    ),
     "gcloud": _verb_cli(("list", "describe", "read", "get-iam-policy", "tail"), "gcloud"),
     "az": _verb_cli(("list", "show", "query", "tail"), "az"),
     "hcloud": _verb_cli(("list", "describe"), "hcloud"),
     "stripe": _verb_cli(("list", "retrieve", "get", "logs", "events"), "stripe"),
     "helm": _verb_cli(("list", "ls", "status", "history", "get", "show", "version"), "helm"),
-    "wrangler": h_wrangler, "terraform": h_terraform, "tofu": h_terraform,
-    "npm": h_pkg, "pnpm": h_pkg, "yarn": h_pkg, "pip": h_pkg, "pip3": h_pkg, "uv": h_pkg, "go": h_go,
-    "tar": h_tar, "unzip": h_unzip, "gzip": h_gzip, "systemctl": h_systemctl, "openssl": h_openssl,
-    "mount": h_mount, "jj": h_jj,
+    "wrangler": h_wrangler,
+    "terraform": h_terraform,
+    "tofu": h_terraform,
+    "npm": h_pkg,
+    "pnpm": h_pkg,
+    "yarn": h_pkg,
+    "pip": h_pkg,
+    "pip3": h_pkg,
+    "uv": h_pkg,
+    "go": h_go,
+    "tar": h_tar,
+    "unzip": h_unzip,
+    "gzip": h_gzip,
+    "systemctl": h_systemctl,
+    "openssl": h_openssl,
+    "mount": h_mount,
+    "jj": h_jj,
 }
 assert set(HANDLERS) == HANDLED, set(HANDLERS) ^ HANDLED
 
@@ -1009,12 +1557,73 @@ assert set(HANDLERS) == HANDLED, set(HANDLERS) ^ HANDLED
 # --------------------------------------------------------------------------
 # tool dispatch
 # --------------------------------------------------------------------------
-MCP_READ = {"get", "list", "search", "read", "query", "fetch", "find", "describe", "view", "retrieve", "show", "count", "lookup", "stats", "status", "info", "check", "resolve", "inspect"}
+MCP_READ = {
+    "get",
+    "list",
+    "search",
+    "read",
+    "query",
+    "fetch",
+    "find",
+    "describe",
+    "view",
+    "retrieve",
+    "show",
+    "count",
+    "lookup",
+    "stats",
+    "status",
+    "info",
+    "check",
+    "resolve",
+    "inspect",
+}
 MCP_WRITE = {
-    "create", "update", "delete", "send", "post", "put", "patch", "add", "remove", "set", "write", "upload",
-    "modify", "move", "rename", "copy", "trash", "untrash", "reverse", "attach", "respond", "reply", "forward",
-    "execute", "exec", "run", "trigger", "cancel", "merge", "apply", "deploy", "publish", "insert", "drop",
-    "kill", "stop", "start", "restart", "batch", "import", "approve", "close", "archive", "invite", "assign",
+    "create",
+    "update",
+    "delete",
+    "send",
+    "post",
+    "put",
+    "patch",
+    "add",
+    "remove",
+    "set",
+    "write",
+    "upload",
+    "modify",
+    "move",
+    "rename",
+    "copy",
+    "trash",
+    "untrash",
+    "reverse",
+    "attach",
+    "respond",
+    "reply",
+    "forward",
+    "execute",
+    "exec",
+    "run",
+    "trigger",
+    "cancel",
+    "merge",
+    "apply",
+    "deploy",
+    "publish",
+    "insert",
+    "drop",
+    "kill",
+    "stop",
+    "start",
+    "restart",
+    "batch",
+    "import",
+    "approve",
+    "close",
+    "archive",
+    "invite",
+    "assign",
 }
 
 
@@ -1051,21 +1660,35 @@ def trace(data: dict, decision: str, reason: str = "") -> None:
         return
     try:
         with open(path, "a") as f:
-            f.write(json.dumps({"ts": time.time(), "event": data.get("hook_event_name"),
-                                "tool": data.get("tool_name"), "agent_type": data.get("agent_type"),
-                                "decision": decision, "reason": reason[:200]}) + "\n")
+            f.write(
+                json.dumps(
+                    {
+                        "ts": time.time(),
+                        "event": data.get("hook_event_name"),
+                        "tool": data.get("tool_name"),
+                        "agent_type": data.get("agent_type"),
+                        "decision": decision,
+                        "reason": reason[:200],
+                    }
+                )
+                + "\n"
+            )
     except OSError:
         pass
 
 
 def emit(decision: str, reason: str) -> None:
-    print(json.dumps({
-        "hookSpecificOutput": {
-            "hookEventName": "PreToolUse",
-            "permissionDecision": decision,
-            "permissionDecisionReason": f"elenkhos read-only guard: {reason}",
-        }
-    }))
+    print(
+        json.dumps(
+            {
+                "hookSpecificOutput": {
+                    "hookEventName": "PreToolUse",
+                    "permissionDecision": decision,
+                    "permissionDecisionReason": f"elenkhos read-only guard: {reason}",
+                }
+            }
+        )
+    )
 
 
 def main() -> int:
