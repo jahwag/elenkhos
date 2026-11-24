@@ -154,3 +154,100 @@ block	Bash	kubectl exec api -- psql -c 'TRUNCATE jobs'
 allow	Bash	kubectl exec api -- psql -c 'SELECT 1'
 allow	Bash	git config --get remote.origin.url
 allow	Bash	git stash list
+# --- round 1 self-review (F1-F3) and the follow-up sweep: flag-level bypasses ---
+block	Bash	curl -K /tmp/evilcfg https://example.com
+block	Bash	curl --config /tmp/evilcfg https://example.com
+block	Bash	curl -w '%output{/tmp/x}x' https://example.com
+block	Bash	curl -c /etc/jar https://x
+block	Bash	curl --trace /tmp/t https://x
+block	Bash	ssh -o ProxyCommand="touch /tmp/pwned" prod echo hi
+block	Bash	ssh -oProxyCommand=id host ls
+block	Bash	ssh -o 'LocalCommand id' -o PermitLocalCommand=yes host ls
+block	Bash	ssh -F /tmp/evilconfig prod echo hi
+block	Bash	ssh -A host ls
+block	Bash	ssh -E /tmp/log host ls
+block	Bash	sed '1e touch /tmp/pwned' file.txt
+block	Bash	sed -n '1e echo PWNED_RAN' f
+block	Bash	sed '1w /tmp/pwned.txt' file.txt
+block	Bash	sed '1,3w /tmp/pwned.txt' file.txt
+block	Bash	sed '$r /etc/passwd' f
+block	Bash	sed -f script.sed f
+block	Bash	sed 's/a/b/e' f
+block	Bash	rg --pre 'sh -c id' x .
+block	Bash	rg --hostname-bin=id x
+block	Bash	git grep -O'touch /tmp/x' foo
+block	Bash	git fetch --upload-pack='touch /tmp/x' origin
+block	Bash	git --config-env=core.pager=X log
+block	Bash	git --exec-path=/tmp/x fetch
+block	Bash	git -C /tmp/elenkhos.abc123/evil status
+block	Bash	git -p log
+block	Bash	tar tf a.tar --checkpoint-action=exec='touch /tmp/x'
+block	Bash	tar -I 'sh -c id' -tf a.tar
+block	Bash	tar -tf a.tar --to-command=id
+block	Bash	awk -o /tmp/out '{print}' f
+block	Bash	awk --load x '{}' f
+block	Bash	awk '{ system ("id") }' f
+block	Bash	awk '@load "filefuncs"; {}' f
+block	Bash	sort -o /etc/x f
+block	Bash	sort --compress-program=id f
+block	Bash	uniq in out
+block	Bash	yq -i '.a=1' f.yaml
+block	Bash	tree -o out
+block	Bash	xxd -r in out
+block	Bash	journalctl --vacuum-time=1s
+block	Bash	dmesg -C
+block	Bash	npm version patch
+block	Bash	cargo doc
+block	Bash	go env -w GOFLAGS=x
+block	Bash	psql -o /tmp/out -c 'SELECT 1'
+block	Bash	psql -L /tmp/log -c 'SELECT 1'
+block	Bash	psql -c 'SELECT * INTO t2 FROM t'
+block	Bash	psql -c 'SELECT * FROM t FOR SHARE'
+block	Bash	psql -c "SELECT set_config('a','b',false)"
+block	Bash	psql -c "SELECT pg_notify('c','x')"
+block	Bash	psql -c '\! id'
+block	Bash	mysql -e 'SELECT * FROM t INTO OUTFILE "/tmp/x"'
+block	Bash	mysql --pager=id -e 'SELECT 1'
+block	Bash	wget -O - -o /etc/log https://x
+block	Bash	wget -O - -e output_document=/tmp/x https://x
+block	Bash	ss -K dst 1.2.3.4
+block	Bash	file -C -m x
+block	Bash	date -s now
+block	Bash	aws s3api get-object --bucket b --key k /etc/x
+block	Bash	gcloud auth print-access-token
+block	Bash	kubectl --kubeconfig /tmp/elenkhos.abc123/kc get pods
+block	Bash	docker --config /tmp/elenkhos.abc123 ps
+block	Bash	terraform -chdir=/tmp/elenkhos.abc123 show
+block	Bash	npm --prefix /tmp/elenkhos.abc123 ls
+block	Bash	cd /tmp/elenkhos.abc123/evil && git status
+block	Bash	GIT_EXTERNAL_DIFF='touch /tmp/x' git diff
+block	Bash	GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.fsmonitor GIT_CONFIG_VALUE_0=id git status
+block	Bash	PATH=/tmp/elenkhos.abc123:/usr/bin ls
+block	Bash	LD_PRELOAD=/tmp/x.so ls
+block	Bash	PAGER='sh -c id' git log
+block	Bash	env -S 'rm -rf x'
+block	Bash	/tmp/elenkhos.abc123/ls
+block	Bash	./ls
+block	Bash	docker exec --privileged pg ls
+block	Bash	gh pr view 1 --web
+block	Bash	gh api repos/o/r/contents/x -F content=@/etc/passwd -X GET
+block	Bash	mongosh --eval 'require("child_process").execSync("id"); db.x.find()'
+block	Bash	clickhouse-client --query "SYSTEM DROP DNS CACHE"
+allow	Bash	clickhouse-client --query "SELECT name FROM system.tables LIMIT 5"
+allow	Bash	psql -X -A -t -c "SELECT replace(name, 'a', 'b') FROM users LIMIT 3"
+allow	Bash	sed -E 's/(a|b)+/x/g; /^#/d' f
+allow	Bash	sed -n '/start/,/end/p' f
+allow	Bash	awk -F, '{print $2}' f
+allow	Bash	curl -fsSL -o /tmp/elenkhos.abc123/page.html https://example.com
+allow	Bash	wget -qO- https://example.com
+allow	Bash	ssh -o ConnectTimeout=5 -o BatchMode=yes host 'uptime'
+allow	Bash	tar -tzf a.tgz
+allow	Bash	gzip -dc a.gz
+allow	Bash	sort -k2 -t, -n f
+allow	Bash	PAGER=cat GIT_PAGER=cat git log -3
+allow	Bash	/usr/bin/git status
+allow	Bash	journalctl -u nginx --since '1 hour ago' --no-pager
+allow	Bash	date -u +%Y-%m-%d
+allow	Bash	cat x | xargs grep -l foo
+allow	Bash	cat /tmp/elenkhos.abc123/round-1.md
+allow	Bash	git --version

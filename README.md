@@ -74,16 +74,30 @@ re-checks them for up to 3 loops.
 
 ## Read-only guard
 
-`hooks/readonly-guard.py` is a deny-by-default allowlist over Bash, Write/Edit, and MCP calls. It is
-**inert** except:
+`hooks/readonly-guard.py` gates Bash, Write/Edit and MCP calls. It is **inert** except:
 - **inside the `elenkhos:reviewer` subagent**: anything not provably read-only is *denied*, and the reviewer relays it to the main session;
 - **in a session where a review is armed** (by `/elenkhos`, the Skill call, or `: elenkhos-guard-on`; disarmed by `: elenkhos-guard-off` or after 12h): anything not provably read-only becomes an *ask*.
 
-It parses shell segments and re-checks the inner commands of `ssh`/`docker exec`/`kubectl exec`.
-It only lets SQL through when it is provably read-only (`SELECT`/`WITH`/`EXPLAIN`, with no write
-keywords, no `EXPLAIN ANALYZE` of writes, no `pg_terminate_backend`), and it refuses interpreters,
-`eval` and command substitution. It never *grants* permission; your normal permission settings still
-apply. It is a guard against accidents and overreach, not a sandbox.
+What "provably read-only" means, level by level:
+
+| Level | Policy |
+|---|---|
+| Binaries | Allowlist. Unknown commands are blocked. Path-qualified executables must be in system bin dirs. |
+| Flags | Tools that *can* write or execute (curl, wget, ssh, sed, awk, git, gh, docker, DB clients, sort, tar, ...) **allowlist their options**, so an unknown flag is blocked. A few tools whose only writing option is well known have it enumerated (`tree -o`, `file -C`, `rg --pre`, `yq -i`, ...). "Inert" utilities (cat, grep, jq, ...) have no option that writes or executes. |
+| Composition | Every `;`/`&&`/`|` segment is checked. The inner commands of `ssh`, `docker exec`, `kubectl exec` and `xargs` are checked recursively. Substitution, `eval`, interpreters and heredocs are blocked. |
+| Environment | `VAR=x` prefixes are allowlisted (`TZ`, `LANG`, `PG*`, `PAGER=cat`, ...), which blocks `GIT_EXTERNAL_DIFF`, `LD_PRELOAD`, `PATH` and similar. |
+| Files | Redirections, `tee` and `curl -o` may write only to `/dev/null` or the review's temp dir. Config-reading tools (git, kubectl, docker, terraform, npm, ...) may not reference temp dirs, so a planted config can't execute code. |
+| SQL | Statement allowlist (`SELECT`/`WITH`/`SHOW`/`EXPLAIN`/...) plus denial of write keywords and side-effecting functions (`INTO`, `FOR UPDATE`, `pg_terminate_backend`, `set_config`, `nextval`, `pg_notify`, ...). |
+| MCP | The reviewer has no MCP tools. In an armed session, only read-verb tools (`get_*`, `list_*`, `search_*`, ...) pass silently. |
+
+Known limits:
+- side effects hidden in server-side functions (`SELECT my_fn_that_writes()`);
+- behaviour driven by the target system's own config;
+- anything outside shell syntax.
+
+It never *grants* permission: your normal permission settings still apply. It is a guard against accidents and overreach, **not a sandbox**.
+
+Set `ELENKHOS_GUARD_LOG=/path/trace.jsonl` to record every decision (tool, `agent_type`, decision, reason).
 
 ```
 tests/run-guard-tests.sh    # table-driven guard tests + auto self-review gate tests (CI runs these)
