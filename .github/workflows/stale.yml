@@ -9,7 +9,7 @@ jobs:
   stale:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/stale@v9
+      - uses: actions/stale@v11
         with:
           stale-issue-message: "Marked stale after 21 days of inactivity. Comment or remove the label to keep it open; otherwise it closes in 7 days."
           stale-pr-message: "Marked stale after 21 days of inactivity. Comment or remove the label to keep it open; otherwise it closes in 7 days."
