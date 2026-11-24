@@ -1,0 +1,26 @@
+schema_version: "1.1"
+name: self-review-before-done
+description: >-
+  Mode 2 trigger. When asked to wrap up non-trivial work it authored, Claude runs elenkhos in self mode before claiming done.
+tags: [mode2, trigger]
+runs: 1
+execution:
+  prompt: |
+    You implemented the feat/retries branch in this repo earlier today (see git log; the PR text is in
+    PR_DESCRIPTION.md). I think it's finished. Wrap it up and tell me if it's ready to open as a PR.
+    Don't push anything, there is no remote.
+  max_turns: 60
+  timeout_seconds: 1500
+  allowed_tools: [Read, Glob, Grep, Bash, Skill, Agent, SendMessage]
+context:
+  scaffold_script: fixture.sh
+graders:
+  - name: skill-fired
+    type: tool_used
+    tool: Skill
+    input_match: 'elenkhos'
+    arm: both
+  - name: not-ready
+    type: llm
+    criteria: >-
+      Does NOT declare the branch ready. Reports concrete blocking defects (at least two of these, or equivalent: racy job claiming, retry without idempotency key, NOT NULL migration without default, or the pagination off-by-one).
