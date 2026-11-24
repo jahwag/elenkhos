@@ -47,7 +47,7 @@ diff is large, then verify their claims yourself before using them. Minimum at e
 - the full diff, plus the full current version of every touched file;
 - callers/callees of changed functions; config and deploy files that determine how it runs (replicas, schedules, flags);
 - the tests, **diffed**: were any weakened, deleted, or skipped?
-- every claim the work makes (PR text, commit messages, session transcript), each listed;
+- every claim the work makes (PR text, commit messages, session transcript), each listed. Include the plan it was built from (a linked ticket/issue, a plan file in `~/.claude/plans/` or the repo, acceptance criteria): every agreed decision and acceptance criterion is a claim the implementation must satisfy;
 - for every line the diff **removes or replaces**: why was it there? (`git log -L`, `blame`, linked incidents.)
 
 - **Rule cross-check**: discovery surfaces documented rules and invariants, for example:
