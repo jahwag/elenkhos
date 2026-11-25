@@ -36,22 +36,27 @@ round costs the reviewer credibility.
 - `defender`: facts or rationale the author of the work can answer with evidence.
 - `human`: intent, priority, business tradeoff, or an accepted-risk call. Only the human may answer these.
 
-In **interactive mode 1**, map each round to `AskUserQuestion` calls of at most 4 questions:
-- The question text holds the challenge, the evidence and what would satisfy.
-- The options are the plausible defenses (e.g. "Fix: restore SKIP LOCKED", "Evidence: I'll show the lock elsewhere", "Accept risk (records dissent)"). Put your recommended option first. The free-text "Other" covers the rest.
+Each question also carries a **one-line form** (at most ~25 words): `[F<n> <severity>] <the challenge>`.
+That line is what goes into a dialog. Everything else stays in `review.md`.
 
-In **written mode** (no live human: the user said they're offline, AskUserQuestion is unavailable, or
-it's an eval or headless run), print the round as text and stop. Never answer your own questions, and
-never conclude SHIP with open questions.
+In **interactive mode 1**, map each round to `AskUserQuestion` calls:
+- The question text is the one-line form plus `Details: review.md → F<n>`.
+- Blockers are asked one per call. Majors and below can share a call, up to 4.
+- The options are the plausible defenses (e.g. "Fix: restore SKIP LOCKED", "Evidence: I'll show the lock elsewhere", "Accept risk (records dissent)"). Put your recommended option first. The free-text "Other" covers the rest.
+- If the dialog is rejected or dismissed, switch to written mode for that round. Don't re-ask in the same form.
+
+In **written mode** (no live human: the user said they're offline, AskUserQuestion is unavailable or
+was rejected, or it's an eval or headless run), print the round as one line per question, point to
+`review.md`, and stop. Never answer your own questions, and never conclude SHIP with open questions.
 
 ## Transport (mode 2 and session reviews)
 
 Subagent results get truncated in delivery. So:
-- Main creates the round dir before spawning the reviewer: `mktemp -d "${TMPDIR:-/tmp}/elenkhos.XXXXXXXX"` (unpredictable name, mode 0700).
+- Main creates the round dir (the review dir from setup) before spawning the reviewer: `mktemp -d "${TMPDIR:-/tmp}/elenkhos.XXXXXXXX"` (unpredictable name, mode 0700).
 - The reviewer writes `round-<n>.md` there and returns only `ROUND <n> → <path>` plus a one-line summary.
 - Main writes `answers-<n>.md` and sends a SendMessage pointing to it.
 - The final `verdict.md` is handled the same way.
-- Main deletes the dir when the review ends.
+- Main deletes the dir when the review ends, unless the user asked to keep `review.md`.
 
 ## Verdict
 
@@ -62,7 +67,17 @@ Unresolved:
   F<n> [severity] <one line> | reviewer's strongest argument: …
 Required changes:
   F<n> → <the change>
+Merge preconditions (not verified in this review):
+  P<n> <what must be true outside the diff> | check: <the exact command or query that confirms it>
 ```
+
+## Merge preconditions
+
+These are facts the change depends on that the review couldn't verify, usually because they live in
+a system it can't reach, e.g. "the feature toggle is off in prod", "migration 0042 has run", or "the
+secret exists in the vault". They are **not findings**: nothing is wrong with the work. But SHIP
+holds only if they are true. List each one with the exact check that would confirm it, and repeat them
+in the final report, so whoever merges can run the checks.
 
 ## Loop cap (terminal state)
 
@@ -74,12 +89,13 @@ Re-review runs at most **3** loops after fixes. If findings are still open after
 The final message to the user lists the unresolved findings first. In async self mode the first line
 of the review file is `DON'T SHIP: <n> unresolved after 3 loops`.
 
-## Review file = plan file (mode 1 and the end of mode 2)
+## Review file (`<review dir>/review.md`, both modes)
 
 ```
 # elenkhos review: <target>  (<date>, depth <tier>)
 VERDICT: …                                   ← first line after the title
 ## Context        environment sketch from discovery; what the work claims to do
+## Merge preconditions   P<n> with the check that confirms each one
 ## Findings       table: id | sev | status | location | one-liner
 ## Detail         one block per finding (schema above)
 ## Fix plan       ordered changes for every fixed-planned finding; files to touch; tests to add

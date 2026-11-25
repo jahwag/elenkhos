@@ -42,7 +42,7 @@ Requires `python3` (3.10+) on `PATH` for the hooks, and a recent Claude Code: se
 
 | Mode | Who reviews | Who defends | Channel |
 |---|---|---|---|
-| **1 (you defend)** | the main session, in plan mode | you | `AskUserQuestion` rounds; the plan file *is* the review; `ExitPlanMode` gates the fixes |
+| **1 (you defend)** | the main session | you | one-line `AskUserQuestion` rounds (blockers one at a time); full findings in `review.md`; one approval question gates the fixes |
 | **2 (self)** | the `elenkhos:reviewer` subagent, which never sees Claude's rationale | the main Claude, with evidence | rounds as files plus `SendMessage`; intent/tradeoff questions are relayed to you verbatim |
 | **session** | the reviewer | the target session if it is live (cross-session `SendMessage`, brokered by main), otherwise its transcript plus you | as mode 2 |
 
@@ -121,6 +121,14 @@ this.** Claude Code's permission mode is the backstop:
 ```
 tests/run-tests.sh    # auto self-review gate tests (CI runs these)
 ```
+
+## Troubleshooting
+
+- **References look garbled** (dropped words, hash markers): a context-compression tool (MCP proxy,
+  token saver) rewrote them. Exclude this plugin's directory from compression; the skill also tells
+  Claude to retrieve the original.
+- **The question dialog feels heavy**: questions are one line by design, and the full finding is in
+  `review.md`. Dismissing the dialog switches the round to written mode.
 
 ## Evals
 

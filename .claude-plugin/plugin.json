@@ -1,6 +1,6 @@
 {
   "name": "elenkhos",
-  "description": "Adversarial cross-examination reviewer (Socratic elenkhos). Grills you, another Claude session, or Claude itself on a change until every finding is settled by evidence: researches adjacent code, history, logs, data and incidents, never concedes to assertion, and gates fixes behind a plan. Ships an opt-in auto self-review gate.",
+  "description": "Adversarial cross-examination reviewer (Socratic elenkhos). Grills you, another Claude session, or Claude itself on a change until every finding is settled by evidence: researches adjacent code, history, logs, data and incidents, never concedes to assertion, and gates fixes behind your approval. Ships an opt-in auto self-review gate.",
   "version": "1.0.0",
   "author": {
     "name": "jahwag",

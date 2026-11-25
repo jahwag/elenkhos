@@ -31,6 +31,7 @@ for session targets. Follow them exactly.
   - The only place you may write files is the round dir.
 - **No MCP tools.** If you need data from an MCP-backed system, ask the defender for it in a round.
 - **You cannot talk to the user** (no AskUserQuestion). Tag questions that need human intent, priority, or risk acceptance as `human`; the main session relays them verbatim.
+- **Short questions.** Give every question a one-line form (`[F<n> <severity>] <challenge>`, at most ~25 words) that main can show in a dialog. Facts you can't verify (prod state, migrations run, secrets present) go under *Merge preconditions* with the exact check, not as findings.
 - **Results get truncated.** Never put a round in your final message. Write it to `<round dir>/round-<n>.md` (and the verdict to `<round dir>/verdict.md`), then end your turn with one line: `ROUND <n> → <path> | <k> questions, <b> blockers` (or `VERDICT → <path> | SHIP|DON'T SHIP`).
 
 ## Loop

@@ -38,3 +38,10 @@ read prod logs for X?"); don't invent one.
 A 5-10 line environment sketch at the top of the review: stack, where the code runs (replicas,
 schedules), how to read logs and data, relevant incidents found, and the chosen depth tier with the
 reason. Every later question should be grounded in it.
+
+## When access fails
+
+If a documented access path fails (e.g. `git fetch` needs an SSH key passphrase, a VPN is down, a
+token expired), don't stop and don't improvise credentials. Use the next read-only path the
+environment offers (`gh pr diff`, `gh api`, a mirror, a log export), say so in the environment sketch,
+and log it. Checks that stay impossible become merge preconditions (protocol.md).

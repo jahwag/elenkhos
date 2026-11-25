@@ -8,7 +8,7 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 
 ### Added
 - `/elenkhos` adversarial cross-examination review.
-  - **You defend:** plan mode, AskUserQuestion rounds, and the plan file is the review.
+  - **You defend:** short AskUserQuestion rounds (blockers one at a time), full findings in `review.md`, merge preconditions listed separately, and one approval question before any fix. A rejected dialog falls back to written mode.
   - **Self (`--self`):** an independent `elenkhos:reviewer` subagent cross-examines through file-backed rounds and SendMessage.
   - **Session review:** claims vs evidence, with live cross-examination brokered by the main session.
 - Stack-agnostic discovery, the evidence doctrine, auto-selected depth tiers (quick/normal/deep), SHIP / DON'T SHIP verdicts, and a 3-loop re-review cap.
