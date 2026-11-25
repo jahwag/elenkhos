@@ -1,0 +1,11 @@
+# Interactive (main session, armed marker): read-only allowed, else ask. Plan file writable, MCP read verbs allowed.
+allow	Write	~/.claude/plans/some-plan.md
+allow	mcp	mcp__acme__list_invoices
+allow	mcp	mcp__mail__search_messages
+allow	mcp	mcp__acme__get_balance
+allow	Bash	git log -5
+ask	mcp	mcp__acme__create_invoice
+ask	mcp	mcp__chat__send_message
+ask	mcp	mcp__acme__download_upload
+ask	Bash	git push
+ask	Write	/home/u/repo/src/a.ts

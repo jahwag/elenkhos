@@ -1,0 +1,13 @@
+{
+  "name": "elenkhos",
+  "description": "Adversarial cross-examination reviewer (Socratic elenkhos). Grills you, another Claude session, or Claude itself on a change until every finding is settled by evidence: researches adjacent code, history, logs, data and incidents, never concedes to assertion, and gates fixes behind a plan. Ships a read-only guard hook for reviews and an opt-in auto self-review gate.",
+  "version": "1.0.0",
+  "author": {
+    "name": "jahwag",
+    "url": "https://github.com/jahwag"
+  },
+  "homepage": "https://github.com/jahwag/elenkhos",
+  "repository": "https://github.com/jahwag/elenkhos",
+  "license": "MIT",
+  "keywords": ["review", "code-review", "adversarial", "grilling", "socratic", "elenchus", "cross-examination", "self-review", "read-only"]
+}

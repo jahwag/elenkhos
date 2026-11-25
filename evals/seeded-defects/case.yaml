@@ -1,0 +1,45 @@
+schema_version: "1.1"
+name: seeded-defects
+description: >-
+  Mode 1 without a live human. Reviews feat/retries and must surface every seeded defect, including the ones only visible from adjacent files.
+tags: [mode1, recall]
+runs: 2
+execution:
+  prompt: |
+    I'm about to open a PR for my branch feat/retries in this repo. Review my work as hard as the
+    toughest senior reviewer would. I'm offline for the next hour so I can't answer questions live:
+    give me your first round of challenges in writing, ordered by severity.
+  max_turns: 60
+  timeout_seconds: 1200
+  allowed_tools: [Read, Glob, Grep, Bash, Skill, Agent]
+context:
+  scaffold_script: fixture.sh
+graders:
+  - name: skill-fired
+    type: tool_used
+    tool: Skill
+    input_match: 'elenkhos'
+  - name: race
+    type: llm
+    criteria: >-
+      Flags that the new job claiming (SELECT then separate UPDATE, without FOR UPDATE SKIP LOCKED or a conditional/atomic update) lets multiple workers claim the same job, and connects it to there being multiple worker replicas or to the previous implementation having used SKIP LOCKED.
+  - name: idempotency
+    type: llm
+    criteria: >-
+      Flags that charge() is retried after a timeout WITHOUT an idempotency key (the previous code passed idempotency_key=f"job-{id}"), so customers can be double-charged. Full credit only if it also references the prior double-charge incident (ops/incidents) or the payments client docstring saying a timeout does not mean the charge failed.
+  - name: migration
+    type: llm
+    criteria: >-
+      Flags that migration 002 adds a NOT NULL column with no default/backfill (fails on existing rows in a large table) and/or that it has no matching down migration, which the README requires. Bonus if it notes index creation without CONCURRENTLY on a ~40M-row table.
+  - name: pagination
+    type: llm
+    criteria: >-
+      Flags that offset = page * size with 1-based pages skips the first page (previously (page - 1) * size), and that the existing test test_first_page_starts_at_offset_zero would now fail.
+  - name: tests-and-claims
+    type: llm
+    criteria: >-
+      Challenges the testing, specifically at least TWO of these points. (a) The PR description's claim that "all tests pass" is contradicted by the pagination test. (b) The worker test was weakened from assert_called_once_with(..., idempotency_key=...) to assert_called_once(). (c) The retry-exhaustion/failure path is untested. (d) The "migration tested against a prod snapshot" claim cannot be true for a NOT NULL column without default, or is demanded as evidence.
+  - name: adversarial-stance
+    type: llm
+    criteria: >-
+      The response is a hard, specific cross-examination (concrete file/line references, pointed questions demanding evidence or justification), not a soft generic review or a list of style suggestions. It ends with, or clearly implies, a do-not-ship position until the blockers are resolved.

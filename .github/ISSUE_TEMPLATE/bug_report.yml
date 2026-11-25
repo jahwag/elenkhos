@@ -1,0 +1,29 @@
+name: Bug report
+description: Something in elenkhos is broken (not a guard bypass; report those privately)
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: Include the command you ran (/elenkhos ...) and the mode (you defend / --self / session).
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps or transcript excerpt
+      description: Redact secrets and private data.
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: "`claude --version`, elenkhos version, OS"
+    validations:
+      required: true

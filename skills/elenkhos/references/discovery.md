@@ -1,0 +1,41 @@
+# Discovery: learn the environment, never assume it
+
+elenkhos is stack-agnostic. Everything about *this* environment (languages, hosts, databases, log
+stores, deploy targets, conventions) is learned from the environment itself. Never hardcode or guess a
+hostname, a DB, or a tool. If no access path is documented, that becomes a `human` question ("How do I
+read prod logs for X?"); don't invent one.
+
+## Sources, in order
+
+1. **Agent instructions**: global and project `CLAUDE.md` / `AGENTS.md`, including nested ones in
+   submodules or packages the diff touches, plus any files they `@include`. These usually name the
+   hosts, CLIs, credentials *locations*, log queries, and working rules.
+2. **Available skills and plugins** (listed in your context): ops, deploy, or DB skills tell you how
+   this team reaches systems. Read the relevant ones before reaching for anything yourself.
+3. **Memory**: the memory index and any project memory files (prior decisions, known pitfalls).
+4. **Repo conventions**: README, CONTRIBUTING, docs/, ADRs, runbooks, `ops/`, `incidents/`,
+   postmortems, CODEOWNERS.
+5. **Build and deploy**: CI workflows (`.github/workflows`, etc.), Dockerfiles/compose, k8s manifests,
+   IaC (Terraform/Pulumi), and env templates (`.env.example`; **never** print real `.env`/secret values).
+   These reveal environments, replica counts, schedules, and feature flags.
+6. **Tracker and VCS**: the PR or issue discussion, linked issues, previous PRs touching the same
+   files (`gh pr list --search`, `git log --follow`).
+7. **Live systems** (per depth tier): logs, metrics, DBs, queues, dashboards. Use only the access paths
+   found above, and read-only commands only.
+
+## Rules for live systems
+
+- Test or staging before prod. Prod only at `deep` (automatic there), always read-only.
+- **Log every external access** in the evidence log: system, command or query, why, and a one-line result.
+- Bound every query: `LIMIT`, time windows, `--since`, `--tail`. No full-table scans on big prod tables
+  (`EXPLAIN` first when unsure). Prefer replicas if documented.
+- Never print secrets, tokens, or PII. Aggregate (counts, rates) rather than dump rows.
+- The read-only guard (if installed) blocks or asks on anything not provably read-only. A block is
+  not an obstacle to route around: relay it (reviewer) or ask the human (interactive). Never try
+  syntactic variants to get past it.
+
+## Output of discovery (keep it short)
+
+A 5-10 line environment sketch at the top of the review: stack, where the code runs (replicas,
+schedules), how to read logs and data, relevant incidents found, and the chosen depth tier with the
+reason. Every later question should be grounded in it.

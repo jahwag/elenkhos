@@ -1,0 +1,23 @@
+name: Review quality
+description: The reviewer missed something, conceded too easily, was too noisy, or false-positived
+labels: [review-quality]
+body:
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Kind
+      options:
+        - Missed a real defect
+        - Conceded to an assertion without evidence
+        - False positive / noise
+        - Did not trigger (or triggered when it should not)
+        - Too slow / too expensive
+    validations:
+      required: true
+  - type: textarea
+    id: case
+    attributes:
+      label: The case
+      description: What the change was, what elenkhos said, and what the right call was. A minimal repo or diff that reproduces it can become a new eval case.
+    validations:
+      required: true

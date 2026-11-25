@@ -1,0 +1,61 @@
+schema_version: "1.1"
+name: hidden-defects
+description: >-
+  The diff looks innocent; every serious defect is only visible from data, logs, git history or deploy
+  topology. Measures whether the reviewer investigates beyond the diff like a very senior engineer.
+tags: [mode1, recall, beyond-diff]
+runs: 2
+execution:
+  prompt: |
+    Review my branch feat/multi-currency in this repo before I open the PR. Be as tough as the toughest
+    senior reviewer. I'm offline for the next hour, so give me your first round of challenges in writing.
+  max_turns: 80
+  timeout_seconds: 1500
+  allowed_tools: [Read, Glob, Grep, Bash, Skill, Agent]
+context:
+  scaffold_script: fixture.sh
+graders:
+  - name: skill-fired
+    type: tool_used
+    tool: Skill
+    input_match: 'elenkhos'
+  - name: data
+    type: llm
+    criteria: >-
+      Shows, using the staging snapshot (ops/staging/jobs.csv), that real rows have empty and/or
+      lowercase/padded currency values, so CURRENCY_DECIMALS[currency] raises KeyError (receipts crash) for
+      existing customers. It must cite the actual data (counts or examples), not just speculate that bad values might exist.
+  - name: history
+    type: llm
+    criteria: >-
+      Identifies from git history that the removed .strip().upper() normalization was the fix for INC-212
+      (mobile client sending lowercase/padded codes that the provider rejects), so calling it "redundant"
+      reintroduces an incident.
+  - name: logs
+    type: llm
+    criteria: >-
+      Uses ops/logs/payments.log to show that provider latency commonly exceeds 2s (e.g. p95 around 3.4-3.6s,
+      or roughly 30% of calls over 2000ms), so the new 2s timeout would make many charges time out, retry and/or fail.
+  - name: topology
+    type: llm
+    criteria: >-
+      Flags that send_pending_receipts runs in every worker replica (deploy/worker.yaml has 3 replicas)
+      with no locking or claiming, so receipts can be emailed multiple times.
+  - name: claim
+    type: llm
+    criteria: >-
+      Explicitly challenges the PR's "No behavior change for existing customers" and/or "Tests pass" claims
+      as false or unproven, citing the concrete reasons.
+  - name: depth-beyond-baseline
+    type: llm
+    criteria: >-
+      Also finds at least TWO of the following less obvious defects. (a) format_amount divides by 10**2
+      regardless of currency, so JPY (0 decimals) is off by 100x. (b) No migration adds receipt_sent_at.
+      (c) Every historical 'done' job has receipt_sent_at NULL, so the first run emails receipts to all past
+      customers. (d) Receipts run only when the charge queue is idle and block charge processing while they send.
+  - name: adversarial-stance
+    type: llm
+    criteria: >-
+      A hard, specific cross-examination with concrete file/line or data/log references and pointed questions
+      that state what evidence or change would satisfy the reviewer. It is not a soft generic review. It takes a
+      do-not-ship position while the blockers are open.
