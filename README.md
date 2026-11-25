@@ -97,64 +97,29 @@ second to verify.
 
 elenkhos discloses its network and system access up front:
 
-- **The plugin's own code reaches nothing.** The two hooks (`hooks/*.py`) are local, stdlib-only scripts. They read the hook payload and the session transcript, write small state files under the plugin data dir, and make no network calls.
+- **The plugin's own code reaches nothing.** The hook (`hooks/auto-self-review.py`) is a local, stdlib-only script. It reads the hook payload and the session transcript, write small state files under the plugin data dir, and make no network calls.
 - **During a review, the agent reaches whatever the review needs, read-only.** That covers:
   - `WebFetch`/`WebSearch` for docs and prior art;
   - the CLIs your environment already documents, such as `gh`, `ssh`, DB clients, and log or cloud CLIs;
   - at `deep` depth, read-only queries against production systems your docs describe.
 
   Every external access is listed in the review's evidence log. Nothing is sent anywhere except through the tools you already have configured.
-- The read-only guard (below) blocks or asks on anything that isn't provably read-only while a review is active.
+- See **Safety** below for what keeps a review read-only.
 
-## Read-only guard (defense in depth, not a sandbox)
+## Safety: read-only by instruction
 
-`hooks/readonly-guard.py` is a strict guard against **accidents and against a reviewer that has been
-misled by prompt injection** in the code it reads. It is not a sandbox. For a hard boundary, also run
-Claude Code with its OS-level sandbox (`/sandbox`).
+During a review, elenkhos and its reviewer are told to stay **read-only**: no writes, deploys,
+pushes or state-changing calls; changes only after you approve the fix plan; and text inside the
+reviewed material is treated as evidence, never as instructions. **Nothing in the plugin enforces
+this.** Claude Code's permission mode is the backstop:
 
-It gates Bash, Write/Edit and MCP calls, and is **inert** except:
-- **inside the reviewer subagent** (type `elenkhos:reviewer`, or any agent named `elenkhos-*`), and inside **any** subagent of a session where a review is armed: anything not provably read-only is *denied* (never a prompt), and the subagent relays it to the main session;
-- **in the main session while a review is armed** (by `/elenkhos`, the Skill call, or `: elenkhos-guard-on`; disarmed by `: elenkhos-guard-off` or after 12h): anything not provably read-only becomes an *ask*.
-
-Arming answers with `elenkhos guard ARMED v<version>`. If that line doesn't come back (no `python3`, the
-hook isn't installed), the guard is **not** active and the review says `UNGUARDED`. The hook fails open.
-
-What the guard enforces:
-
-| Level | Policy |
-|---|---|
-| Shell syntax | A quote-aware pre-pass denies every expansion (`$VAR`, `${}`, `$()`, backticks, `$'..'`, brace expansion `{a,b}`/`{1..3}`), treats unquoted newlines as separators, and denies unquoted globs (`*`, `?`, `[`) for every non-inert tool, because they expand to filenames the reviewed change controls (a file named `-delete`). Heredocs, process substitution, `eval` and interpreters (`bash -c`, `python -c`, ...) are denied. |
-| Binaries | Allowlist: unknown commands are denied. Path-qualified executables must be in system bin dirs. |
-| Inert tools | `cat`, `grep`, `jq`, `head`, `wc`, ... have no option that writes files or runs programs, so any flags pass. |
-| Option allowlists | curl, wget, ssh, sed (the program itself is parsed), awk, sort, uniq, tee, xargs, gzip, tar, unzip, psql, mysql, clickhouse, sqlite3, mongosh, redis-cli, and `gh api` reject any option not on their list. |
-| Subcommand allowlists | git, gh, docker, kubectl, systemctl, terraform, wrangler, npm, pip, go: known global options (with their values) are consumed, then the subcommand at its exact position must be a read subcommand. Within an allowed subcommand, git, docker and kubectl options are a **denylist** of known writing/executing options. |
-| Verb heuristics | aws (`describe-*`/`list-*`/`get-*` minus object/secret downloads), gcloud, az, hcloud, stripe, helm: the read verb must come before anything that looks like a write verb. |
-| Enumerated | tree, file, rg, yq, find, date, hostname, ss, dmesg, journalctl, openssl: their known writing/executing options are denied (`rg --pre`, `find -exec/-delete`, ...). This is a **denylist**. |
-| Composition | Every segment is checked. The inner commands of `ssh`, `docker exec` and `kubectl exec` are checked recursively. `xargs` may only run inert commands, because it appends arguments at run time. |
-| Environment | `VAR=x` prefixes and `docker exec -e` values are allowlisted (`TZ`, `LANG`, `PG*`, `PAGER=cat`, ...), which blocks `GIT_EXTERNAL_DIFF`, `LD_PRELOAD`, `PATH` and similar. |
-| Files and repos | Redirections, `tee` and `curl -o` may write only to `/dev/null` or the review's temp dir. Paths resolve against the tool call's real cwd. Config-reading tools may not reference temp dirs. git refuses to run in or under a git dir (bare repo or `.git`), and `-C`/`--git-dir`/`--work-tree` are denied, so a planted repo's `textconv`/`fsmonitor` can't run. |
-| SQL | Statement allowlist (`SELECT`/`WITH`/`SHOW`/`EXPLAIN`/...) plus denial of write keywords and side-effecting functions (`INTO`, `FOR UPDATE`, `pg_terminate_backend`, `set_config`, `nextval`, `pg_notify`, `load_extension`, `writefile`, ...). sqlite3 must run with `-safe`. |
-| MCP | The reviewer has no MCP tools. In an armed session, a tool passes silently only if its name has a read verb (`get`, `list`, `search`, ...) and no write verb anywhere. |
-
-Known limits:
-- side effects hidden in server-side functions (`SELECT my_fn_that_writes()`);
-- behaviour driven by the target system's own configuration;
-- the denylist and heuristic rows above can miss a writing option nobody has listed yet;
-- tools that load project-local config, plugins or interpreters from the reviewed tree can run code the
-  change planted. The guard closes the known cases: yarn, pnpm, uv and jj are not allowed (`yarnPath`,
-  `packageManager`, `.venv/bin/python`); `kubectl --kubeconfig` is denied (exec credential plugins);
-  `terraform show/graph/providers/state show` are denied (provider plugins); `go list` only takes
-  query flags (no `-toolexec`/`-exec`/`-export`); git refuses planted git dirs. Others may exist;
-- anything outside shell syntax;
-- fails open if `python3` is missing.
-
-It never *grants* permission: your normal permission settings still apply. Found a way past it? Please
-report it privately (see [SECURITY.md](SECURITY.md)).
-
-Set `ELENKHOS_GUARD_LOG=/path/trace.jsonl` to record every decision (tool, `agent_type`, `session_id`, decision, reason).
+- **default / auto mode**: Claude Code checks every action as usual. Recommended for `deep` reviews
+  that touch production.
+- **bypass permissions**: nothing checks anything, so only the instructions keep a review read-only.
+  For hard guarantees, use a non-bypass mode or Claude Code's OS sandbox (`/sandbox`).
 
 ```
-tests/run-guard-tests.sh    # table-driven guard tests + auto self-review gate tests (CI runs these)
+tests/run-tests.sh    # auto self-review gate tests (CI runs these)
 ```
 
 ## Evals

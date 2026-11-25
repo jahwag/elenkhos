@@ -20,7 +20,7 @@ confirm the pick in one line.
 ## Read it without loading it whole (files can be many MB)
 
 ```bash
-# use the literal transcript path in every command (the read-only guard denies shell variables)
+# replace PROJECT and SESSION_ID with the real path
 # what the human asked
 jq -r 'select(.type=="user" and (.message.content|type)=="string") | .message.content' ~/.claude/projects/PROJECT/SESSION_ID.jsonl | cut -c1-500
 # what the assistant said (claims live here)
@@ -50,8 +50,8 @@ The reviewer subagent cannot call `ListAgents`, so **main brokers** this:
    - the finding;
    - the evidence wanted.
 
-   Ask for **evidence and explanations only**, never for actions. A peer cannot be used to run what
-   the guard would block; that would be permission laundering.
+   Ask for **evidence and explanations only**, never for actions. Never use a peer session to run
+   something you wouldn't run yourself; that would be permission laundering.
 3. Relay the answers back to the reviewer verbatim. If the session doesn't answer within a reasonable
    wait, fall back to transcript + human.
 4. `human` questions always go to the user via AskUserQuestion.

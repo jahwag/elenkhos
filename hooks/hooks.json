@@ -1,47 +1,18 @@
 {
-  "description": "elenkhos: read-only guard (inert unless a review is active or the caller is the elenkhos reviewer) + opt-in auto self-review gate (ELENKHOS_AUTO=1 or .claude/elenkhos-auto).",
+  "description": "elenkhos opt-in auto self-review gate (ELENKHOS_AUTO=1 or .claude/elenkhos-auto): asks Claude to run /elenkhos --self before reporting edited work as done or opening a PR.",
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Bash|Write|Edit|MultiEdit|NotebookEdit|Skill|mcp__.*",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 -I \"${CLAUDE_PLUGIN_ROOT}/hooks/readonly-guard.py\"",
-            "timeout": 10
-          }
-        ]
-      },
-      {
         "matcher": "Bash",
         "hooks": [
-          {
-            "type": "command",
-            "command": "python3 -I \"${CLAUDE_PLUGIN_ROOT}/hooks/auto-self-review.py\"",
-            "timeout": 10
-          }
-        ]
-      }
-    ],
-    "UserPromptSubmit": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 -I \"${CLAUDE_PLUGIN_ROOT}/hooks/readonly-guard.py\"",
-            "timeout": 10
-          }
+          {"type": "command", "command": "python3 -I \"${CLAUDE_PLUGIN_ROOT}/hooks/auto-self-review.py\"", "timeout": 10}
         ]
       }
     ],
     "Stop": [
       {
         "hooks": [
-          {
-            "type": "command",
-            "command": "python3 -I \"${CLAUDE_PLUGIN_ROOT}/hooks/auto-self-review.py\"",
-            "timeout": 10
-          }
+          {"type": "command", "command": "python3 -I \"${CLAUDE_PLUGIN_ROOT}/hooks/auto-self-review.py\"", "timeout": 10}
         ]
       }
     ]

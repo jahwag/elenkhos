@@ -1,5 +1,5 @@
 name: Bug report
-description: Something in elenkhos is broken (not a guard bypass; report those privately)
+description: Something in elenkhos is broken (security issues go through private reporting)
 labels: [bug]
 body:
   - type: textarea

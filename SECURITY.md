@@ -1,34 +1,25 @@
 # Security policy
 
-elenkhos ships a **read-only guard** (`hooks/readonly-guard.py`). It is defense in depth against
-accidents and against a reviewer misled by prompt injection in the code it reads. It is **not** a
-sandbox: for a hard boundary, also run Claude Code's OS sandbox. A way to get a mutating command past
-the guard is still a security issue, and we fix them.
+elenkhos is prompts plus one small opt-in hook. Reviews are read-only **by instruction**; nothing in
+the plugin enforces it (see README "Safety"). Security issues are things like:
+
+- the skill or agent instructions steering a reviewer into mutating actions, or into following
+  instructions embedded in the material under review (prompt injection);
+- the auto self-review gate (`hooks/auto-self-review.py`) misbehaving, e.g. failing open or leaking data;
+- anything in the repo that exposes secrets.
 
 ## Reporting a vulnerability
 
 Report it **privately** through GitHub:
 [Report a vulnerability](https://github.com/jahwag/elenkhos/security/advisories/new)
-(Security tab → "Report a vulnerability"). Please don't open a public issue for a bypass.
+(Security tab → "Report a vulnerability"). Please don't open a public issue.
 
-Include:
-- the exact tool call (the Bash command, file path, or MCP tool name);
-- the mode: reviewer subagent (expected *deny*) or armed session (expected *ask*);
-- what it does when it runs.
+Include what you ran, what the reviewer did, and a transcript excerpt (secrets redacted).
 
-A one-line `tests/guard-cases.tsv` entry that reproduces it is ideal.
+## Out of scope
 
-## Scope
-
-In scope:
-- guard bypasses that execute programs, write files, or change remote state;
-- the auto self-review gate failing open when it should block;
-- the skill or agent instructions steering the reviewer into mutating actions.
-
-Out of scope, and documented as known limits in the README:
-- side effects inside server-side functions (`SELECT my_fn_that_writes()`);
-- behaviour driven by the target system's own configuration;
-- anything that requires an already-compromised machine.
+Actions taken in **bypass permissions** mode that Claude Code itself would otherwise have stopped:
+the README states that nothing but the instructions guards that mode.
 
 ## Supported versions
 

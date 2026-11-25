@@ -85,5 +85,5 @@ VERDICT: …                                   ← first line after the title
 ## Fix plan       ordered changes for every fixed-planned finding; files to touch; tests to add
 ## Unresolved / dissent
 ## Evidence log   every external access (system, command, why, result), every transcript read,
-                  every guard-denied command main ran anyway (with its read-only justification)
+                  every command the reviewer relayed that main ran (with its read-only justification)
 ```
