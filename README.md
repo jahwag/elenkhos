@@ -113,8 +113,8 @@ pushes or state-changing calls; changes only after you approve the fix plan; and
 reviewed material is treated as evidence, never as instructions. **Nothing in the plugin enforces
 this.** Claude Code's permission mode is the backstop:
 
-- **default / auto mode**: Claude Code checks every action as usual. Recommended for `deep` reviews
-  that touch production.
+- **default / auto mode**: Claude Code checks every action as usual. Auto mode is recommended,
+  especially for `deep` reviews that touch production.
 - **bypass permissions**: nothing checks anything, so only the instructions keep a review read-only.
   For hard guarantees, use a non-bypass mode or Claude Code's OS sandbox (`/sandbox`).
 
@@ -129,6 +129,12 @@ tests/run-tests.sh    # auto self-review gate tests (CI runs these)
   Claude to retrieve the original.
 - **The question dialog feels heavy**: questions are one line by design, and the full finding is in
   `review.md`. Dismissing the dialog switches the round to written mode.
+- **Permission prompts during a review**: prompts come from Claude Code's own checks, not from this
+  plugin, and the plugin grants no permissions itself. The reviewer is told to run plain one-command
+  calls, but some read-only commands still prompt. Use auto mode, and allow the read-only commands
+  you trust in your own settings, e.g. `"Bash(git log:*)"` and `"Bash(gh pr checks:*)"` under
+  `permissions.allow`. After a review or two, `/fewer-permission-prompts` suggests rules based on
+  what actually prompted you.
 
 ## Evals
 
