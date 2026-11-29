@@ -113,7 +113,7 @@ the verdict"), apply the doctrine to it:
 You must not review your own work in your own head: your context is anchored on your rationale.
 1. Use the review dir from §0 as the round dir.
 2. If the target is another live session, call `ListAgents` now (the reviewer can't).
-3. Spawn the reviewer subagent: `Agent` with `subagent_type: "elenkhos:reviewer"`, a `name` like `elenkhos-<short>`, in the background. The brief contains **only**:
+3. Spawn the reviewer subagent: `Agent` with `subagent_type: "elenkhos:reviewer"`, in the background, and **no `name`**. A named spawn becomes an agent-team teammate when agent teams are enabled; a teammate spawned while the main session is in plan mode stays in plan mode for its whole life, even after the user leaves plan mode, so its round-file writes and shell commands keep raising permission prompts. Keep the agent ID the `Agent` call returns and address the reviewer by that ID in every `SendMessage`. The brief contains **only**:
    - the target ref and repo path;
    - the user's original request, **verbatim**;
    - the depth;
@@ -125,7 +125,7 @@ You must not review your own work in your own head: your context is anchored on 
 4. When it returns `ROUND n → <path>`, read the file and handle each question by tag:
    - `defender` → answer with **evidence** (paths, command output). If the reviewer asks you to run a command it won't run itself, run it only if you independently judge it read-only. Otherwise ask the human. Log it in the evidence log either way.
    - `human` → relay to the user via `AskUserQuestion` in the short form of §3 (one line plus the finding id) and forward the answers verbatim. **Never answer `human` questions yourself.** If no human is available, or the dialog is rejected, leave them `unresolved` and say so.
-   - Write `answers-<n>.md` in the round dir, then `SendMessage` the reviewer: `ANSWERS <n> → <path>`.
+   - Write `answers-<n>.md` in the round dir, then `SendMessage` the reviewer (by its agent ID): `ANSWERS <n> → <path>`.
 5. Repeat until the reviewer returns `VERDICT → <path>`.
 6. Write `review.md` from the reviewer's findings plus your answers, and use the approval gate from §3. Re-review means sending the resumed reviewer `RE-REVIEW <loop> → <new diff ref>`.
 

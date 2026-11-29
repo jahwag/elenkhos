@@ -4,6 +4,11 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-11-29
+
+### Fixed
+- The self-review reviewer is spawned without a `name` and resumed by agent ID. A named spawn became an agent-team teammate, and a teammate spawned while the main session was in plan mode stayed in plan mode for the whole review, prompting for every round file and many shell commands even after the user left plan mode.
+
 ## [1.0.0] - 2026-11-25
 
 ### Added

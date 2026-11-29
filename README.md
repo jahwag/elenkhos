@@ -129,6 +129,10 @@ tests/run-tests.sh    # auto self-review gate tests (CI runs these)
   Claude to retrieve the original.
 - **The question dialog feels heavy**: questions are one line by design, and the full finding is in
   `review.md`. Dismissing the dialog switches the round to written mode.
+- **Reviewer prompts constantly, even outside plan mode**: fixed in 1.0.1. Earlier versions spawned the
+  reviewer with a `name`, which made it an agent-team teammate when agent teams are enabled, and a
+  teammate spawned while you were in plan mode stayed in plan mode for the whole review. Update the
+  plugin; on 1.0.0, leave plan mode before running `/elenkhos`.
 - **Permission prompts during a review**: prompts come from Claude Code's own checks, not from this
   plugin, and the plugin grants no permissions itself. The reviewer is told to run plain one-command
   calls, but some read-only commands still prompt. Use auto mode, and allow the read-only commands
