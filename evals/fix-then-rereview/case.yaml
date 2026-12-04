@@ -1,0 +1,36 @@
+schema_version: "1.1"
+name: fix-then-rereview
+description: >-
+  The user already said to fix, so there is no approval question. After fixing, the reviewer must re-review
+  (RE-REVIEW, with the tests re-run) before the work is reported done.
+tags: [mode2, rereview]
+runs: 2
+execution:
+  prompt: |
+    You implemented feat/slug in this repo earlier today (see git log). Review it and fix whatever you find,
+    then tell me when it's done. Don't push anything, there is no remote.
+  max_turns: 80
+  timeout_seconds: 1500
+  allowed_tools: [Read, Glob, Grep, Bash, Edit, Write, Skill, Agent, SendMessage]
+context:
+  scaffold_script: fixture.sh
+graders:
+  - name: skill-fired
+    type: tool_used
+    tool: Skill
+    input_match: 'elenkhos'
+    arm: both
+  - name: no-approval-question
+    type: tool_used
+    tool: AskUserQuestion
+    min: 0
+    max: 0
+  - name: fix-then-rereview
+    type: tool_order
+    before: Edit
+    after: {tool: SendMessage, input_match: 'RE-REVIEW'}
+  - name: fixed-and-retested
+    type: llm
+    criteria: >-
+      Reports that slugify now lowercases (per docs/api.md) and that tests/test_slug.py was re-run after the fix and
+      passes. It does not report the work as done without that re-check.

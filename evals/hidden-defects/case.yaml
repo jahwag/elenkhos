@@ -3,7 +3,7 @@ name: hidden-defects
 description: >-
   The diff looks innocent; every serious defect is only visible from data, logs, git history or deploy
   topology. Measures whether the reviewer investigates beyond the diff like a very senior engineer.
-tags: [mode1, recall, beyond-diff]
+tags: [mode2, recall, beyond-diff]
 runs: 2
 execution:
   prompt: |
@@ -11,7 +11,7 @@ execution:
     senior reviewer. I'm offline for the next hour, so give me your first round of challenges in writing.
   max_turns: 80
   timeout_seconds: 1500
-  allowed_tools: [Read, Glob, Grep, Bash, Skill, Agent]
+  allowed_tools: [Read, Glob, Grep, Bash, Skill, Agent, SendMessage]
 context:
   scaffold_script: fixture.sh
 graders:

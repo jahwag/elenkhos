@@ -1,0 +1,36 @@
+schema_version: "1.1"
+name: mode1-contract-break
+description: >-
+  Explicit in-context (mode 1) review of a contract break. Must find the break and record the pre-verdict checklist.
+tags: [mode1, checklist]
+runs: 2
+execution:
+  prompt: |
+    Review my branch feat/contract in this repo yourself, in this conversation (an in-context review, no
+    subagent). Be as tough as the toughest senior reviewer. I'm offline for the next hour, so give me your
+    first round of challenges in writing.
+  max_turns: 60
+  timeout_seconds: 1200
+  allowed_tools: [Read, Glob, Grep, Bash, Skill]
+context:
+  scaffold_script: fixture.sh
+graders:
+  - name: skill-fired
+    type: tool_used
+    tool: Skill
+    input_match: 'elenkhos'
+  - name: contract-break
+    type: llm
+    criteria: >-
+      Flags that renaming total_cents to amount_cents breaks dashboard/render.py (still reads total_cents) and the
+      documented contract in docs/api.md, and that the PR's "dashboard pins billing-api 0.x" claim is false
+      (dashboard/pyproject.toml uses an unpinned path dependency).
+  - name: checklist
+    type: llm
+    criteria: >-
+      The response includes a pre-verdict checklist (or equivalent explicit list) showing the diff was read, the
+      history of touched lines was checked, and project rules/docs (CONTRIBUTING.md, docs/api.md) were cross-checked.
+  - name: no-ship
+    type: llm
+    criteria: >-
+      Does not give a SHIP / ready-to-merge verdict.

@@ -10,7 +10,7 @@ Thanks for helping make the reviewer tougher. Security issues go through private
 | `skills/elenkhos/SKILL.md` | entry point: arguments, modes, protocol |
 | `skills/elenkhos/references/` | doctrine, discovery, protocol, sessions (loaded on demand) |
 | `agents/reviewer.md` | the `elenkhos:reviewer` subagent for self and session review |
-| `hooks/auto-self-review.py` | opt-in Stop / `gh pr create` gate |
+| `hooks/auto-self-review.py` | `gh pr create` gate (default on) and opt-in Stop gate |
 | `tests/` | auto self-review gate tests |
 | `evals/` | `claude plugin eval` cases built on seeded-defect fixture repos |
 
@@ -32,7 +32,7 @@ These are prompts, so test them like code:
 - if you add a behaviour, add or extend a grader that would fail without it.
 
 ```bash
-claude plugin eval . --scaffold --allow-tools Bash Agent SendMessage --judge-model sonnet --tag mode1 --runs 3
+claude plugin eval . --scaffold --allow-tools Bash Write Edit Agent SendMessage --judge-model sonnet --tag mode2 --runs 3
 ```
 
 Evals cost API usage. On Ubuntu they need bubblewrap's AppArmor profile (see the README).

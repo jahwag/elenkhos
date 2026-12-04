@@ -1,6 +1,6 @@
 # Security policy
 
-elenkhos is prompts plus one small opt-in hook. Reviews are read-only **by instruction**; nothing in
+elenkhos is prompts plus one small local hook (a `gh pr create` gate on by default; a Stop nudge opt-in). Reviews are read-only **by instruction**; nothing in
 the plugin enforces it (see README "Safety"). Security issues are things like:
 
 - the skill or agent instructions steering a reviewer into mutating actions, or into following

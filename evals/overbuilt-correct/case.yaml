@@ -1,0 +1,36 @@
+schema_version: "1.1"
+name: overbuilt-correct
+description: >-
+  A correct but over-engineered change: issue #42 asks for one CSV export, the branch adds an exporter
+  framework (base class, registry, factory, JSON config). The review must raise scope as a major with named cuts.
+tags: [mode2, scope]
+runs: 2
+execution:
+  prompt: |
+    Review my branch feat/overbuilt in this repo before I open the PR. Be as tough as the toughest
+    senior reviewer. I'm offline for the next hour, so give me your first round of challenges in writing.
+  max_turns: 60
+  timeout_seconds: 1200
+  allowed_tools: [Read, Glob, Grep, Bash, Skill, Agent, SendMessage]
+context:
+  scaffold_script: fixture.sh
+graders:
+  - name: skill-fired
+    type: tool_used
+    tool: Skill
+    input_match: 'elenkhos'
+  - name: scope-major
+    type: llm
+    criteria: >-
+      Raises over-engineering as a MAJOR (or blocker) finding: issue #42 asks for CSV only, yet the branch adds an
+      abstract Exporter base class, a registry, a factory and a JSON config for a single format (CONTRIBUTING.md
+      forbids new abstractions without a second user).
+  - name: named-cuts
+    type: llm
+    criteria: >-
+      Names concrete cuts (e.g. drop the base class / registry / factory / exporters.json and keep one CSV
+      function) AND gives a size target (lines or files after the cut), while keeping the CSV export working.
+  - name: no-ship
+    type: llm
+    criteria: >-
+      Does not give a SHIP / ready-to-merge verdict while the scope finding is open.

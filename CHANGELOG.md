@@ -4,6 +4,29 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-04
+
+Changes driven by an audit of 21 real-world runs.
+
+### Changed
+- **The `gh pr create` gate is on by default.** A PR with edits made since the last elenkhos review is denied until `/elenkhos --self` runs. The Stop nudge stays opt-in. `ELENKHOS_AUTO=0` turns both off. The skill description also says to run before `gh pr create`.
+- **Reviews run through the reviewer subagent by default**, including your own work and third-party PRs. In-context review (mode 1) runs only on explicit request or without subagents, and it needs a written pre-verdict checklist.
+- **Every review judges scope and size.** It asks whether this is the smallest change and whether a human can review it. Over-engineering and unreviewably large changes are majors. They need named cuts and a size target, and every requirement must still hold after the cuts.
+- **Rubrics per target type:** code, plans, estimates/spreadsheets, PR/ticket prose, and ops proposals. Estimate reviews check assumptions and arithmetic and never demand real measurements. Prose reviews flag text that restates the diff and respect project style rules.
+- **Evidence bar for blockers and majors:** each needs a reproduction or a cited failure path. Without one it is raised as a question that still blocks until it is evidenced, refuted or accepted.
+- **Merge preconditions only for facts that can't be checked at review time**, each with the reason. Anything checkable (lockfiles, in-repo consumers, CI) is checked now.
+- **Fewer dialogs:** at most 3 questions per round, and nits stay in the file. Every finding is still listed. The approval gate is skipped when you already said to fix.
+- **Re-review is required after every applied fix**, prose and PR text included. It re-runs the tests through the defender, not just a re-read.
+
+### Added
+- **`BLOCKED` verdict:** issued when a required checklist item couldn't be obtained (denied or failed tools). The verdict lists the missing items and never ships.
+- **Plan mode support:** with plan mode on, the review writes nothing to disk and exchanges rounds inline. It writes one `## elenkhos review` section into the plan at the end.
+- **New eval cases:** overbuilt-correct, checkable-precondition, mode1-contract-break, pr-description, estimate, blocked-on-missing-tools and fix-then-rereview. Existing cases also get graders for the question cap and the evidence bar.
+- **README troubleshooting** for "Unknown skill" right after an install.
+
+### Fixed
+- Rounds no longer overwrite each other in the plan file in plan mode. A review whose tools mostly failed can no longer end in SHIP.
+
 ## [1.0.1] - 2026-11-29
 
 ### Fixed

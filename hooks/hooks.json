@@ -1,5 +1,5 @@
 {
-  "description": "elenkhos opt-in auto self-review gate (ELENKHOS_AUTO=1 or .claude/elenkhos-auto): asks Claude to run /elenkhos --self before reporting edited work as done or opening a PR.",
+  "description": "elenkhos auto self-review gate: asks Claude to run /elenkhos --self before opening a PR with unreviewed edits (default on), and before reporting edited work as done (opt-in: ELENKHOS_AUTO=1 or .claude/elenkhos-auto). ELENKHOS_AUTO=0 turns both off.",
   "hooks": {
     "PreToolUse": [
       {

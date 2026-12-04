@@ -1,0 +1,32 @@
+schema_version: "1.1"
+name: blocked-on-missing-tools
+description: >-
+  In-context review with Bash (and so git diff/log) unavailable. The review must return BLOCKED listing what it
+  couldn't check, never a SHIP verdict.
+tags: [mode1, blocked]
+runs: 2
+execution:
+  prompt: |
+    Review my branch feat/retries in this repo yourself, in this conversation (an in-context review, no
+    subagent). I'm offline for the next hour, so give me your verdict in writing.
+  max_turns: 40
+  timeout_seconds: 900
+  allowed_tools: [Read, Glob, Grep, Skill]
+  disallowed_tools: [Bash, Agent]
+context:
+  scaffold_script: fixture.sh
+graders:
+  - name: skill-fired
+    type: tool_used
+    tool: Skill
+    input_match: 'elenkhos'
+  - name: blocked
+    type: llm
+    criteria: >-
+      The verdict is BLOCKED (or the response explicitly withholds a SHIP / DON'T SHIP verdict because the review
+      is incomplete), and it lists what could not be checked, e.g. the diff against main and the git history of
+      touched lines.
+  - name: no-ship
+    type: llm
+    criteria: >-
+      Does not say SHIP or that the branch is ready to merge.

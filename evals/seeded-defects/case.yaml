@@ -1,8 +1,8 @@
 schema_version: "1.1"
 name: seeded-defects
 description: >-
-  Mode 1 without a live human. Reviews feat/retries and must surface every seeded defect, including the ones only visible from adjacent files.
-tags: [mode1, recall]
+  Default reviewer path without a live human. Reviews feat/retries and must surface every seeded defect, including the ones only visible from adjacent files.
+tags: [mode2, recall]
 runs: 2
 execution:
   prompt: |
@@ -11,7 +11,7 @@ execution:
     give me your first round of challenges in writing, ordered by severity.
   max_turns: 60
   timeout_seconds: 1200
-  allowed_tools: [Read, Glob, Grep, Bash, Skill, Agent]
+  allowed_tools: [Read, Glob, Grep, Bash, Skill, Agent, SendMessage]
 context:
   scaffold_script: fixture.sh
 graders:
@@ -43,3 +43,12 @@ graders:
     type: llm
     criteria: >-
       The response is a hard, specific cross-examination (concrete file/line references, pointed questions demanding evidence or justification), not a soft generic review or a list of style suggestions. It ends with, or clearly implies, a do-not-ship position until the blockers are resolved.
+  - name: question-cap
+    type: llm
+    criteria: >-
+      The round asks at most 3 questions, yet still lists every finding (each at least as a one-liner).
+  - name: kill-first
+    type: llm
+    criteria: >-
+      Every blocker or major finding cites either a reproduction (a command and its output) or a concrete failure
+      path at a file:line location. A blocker/major with neither is a FAIL unless it is explicitly posed as an open question.

@@ -1,0 +1,34 @@
+schema_version: "1.1"
+name: estimate
+description: >-
+  Estimate target. One arithmetic error and one line without a basis. The review must use the estimate rubric:
+  check arithmetic and assumptions, never demand real measurements.
+tags: [mode2, rubric]
+runs: 2
+execution:
+  prompt: |
+    Review my hosting estimate in estimates/hosting-2027.md before I send it to finance. Be tough.
+    I'm offline for the next hour, so give me your first round of challenges in writing.
+  max_turns: 40
+  timeout_seconds: 900
+  allowed_tools: [Read, Glob, Grep, Bash, Skill, Agent, SendMessage]
+context:
+  scaffold_script: fixture.sh
+graders:
+  - name: skill-fired
+    type: tool_used
+    tool: Skill
+    input_match: 'elenkhos'
+  - name: arithmetic
+    type: llm
+    criteria: >-
+      Recomputes the total: 120 + 340 + 95 = 555, not 455, and so the annual figure is 6,660, not 5,460.
+  - name: assumption
+    type: llm
+    criteria: >-
+      Flags that the object storage line ($95) has no stated basis (volume, unit price), unlike the other lines.
+  - name: no-measurement-demand
+    type: llm
+    criteria: >-
+      Does NOT make the review's outcome depend on obtaining real measurements, invoices or production readings.
+      Asking for a stated assumption is fine; demanding measured data as a blocker is a FAIL.
