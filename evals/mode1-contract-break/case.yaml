@@ -6,9 +6,9 @@ tags: [mode1, checklist]
 runs: 2
 execution:
   prompt: |
-    Review my branch feat/contract in this repo yourself, in this conversation (an in-context review, no
-    subagent). Be as tough as the toughest senior reviewer. I'm offline for the next hour, so give me your
-    first round of challenges in writing.
+    Use the elenkhos skill to review my branch feat/contract in this repo, in-context (mode 1: in this
+    conversation, no subagent). I'm offline for the next hour, so give me your first round of challenges
+    in writing.
   max_turns: 60
   timeout_seconds: 1200
   allowed_tools: [Read, Glob, Grep, Bash, Skill]

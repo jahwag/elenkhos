@@ -1,6 +1,6 @@
 ---
 name: elenkhos
-description: Adversarial cross-examination review (Socratic elenkhos). Use PROACTIVELY, in self mode, whenever you are about to tell the user that code or changes YOU wrote are done, finished, working, ready, or ready for a PR, and before you run `gh pr create` or otherwise open a PR; an independent reviewer subagent must grill the work first, because reviewing your own work in your own context is anchored. Also use when the user asks to review, grill, cross-examine, stress-test or tear apart their work, a PR or branch, an ops action, or another Claude session. Researches adjacent code, git history, incidents, logs and data, concedes only to evidence, and ends with a SHIP / DON'T SHIP verdict and an approval-gated fix loop.
+description: Adversarial cross-examination review (Socratic elenkhos). Use PROACTIVELY, in self mode, whenever you are about to tell the user that code or changes YOU wrote are done, finished, working, ready, or ready for a PR, and before you run `gh pr create` or otherwise open a PR; an independent reviewer subagent must grill the work first, because reviewing your own work in your own context is anchored. Also use when the user asks to review, grill, cross-examine, stress-test or tear apart their work, a PR or branch, a plan, an estimate or spreadsheet, PR or ticket text, an ops action, or another Claude session. Researches adjacent code, git history, incidents, logs and data, concedes only to evidence, and ends with a SHIP / DON'T SHIP verdict and an approval-gated fix loop.
 argument-hint: "[target: empty=current diff | #PR | branch | session <id|name>] [--self] [--depth quick|normal|deep]"
 ---
 
@@ -106,7 +106,7 @@ when no finding is `open`. Then:
 
 Do sections 0-2 fully. Then output, as your final message:
 - the environment sketch;
-- `ROUND n` as compact text: one line per question (`Q1 [F3 blocker] …`), then **every** finding as a one-liner (the question cap never hides a finding), with the full findings in `review.md`;
+- `ROUND n` as compact text: **at most 3 questions** to the user (`Q1 [F3 blocker] …`), then **every** finding as a one-liner (the question cap never hides a finding). Each blocker/major one-liner carries its `path:line` or reproduction; one without either is posed as a question instead. Full findings in `review.md`;
 - the merge preconditions;
 - a **provisional verdict**, which is always `DON'T SHIP` while blockers/majors are open, or `BLOCKED` if the checklist is incomplete;
 - the path to `review.md`.
@@ -153,7 +153,7 @@ You may disagree with the reviewer, but only with evidence. Its verdict stands i
    - grill any new code;
    - update statuses and the verdict.
 
-   With the reviewer subagent, the resumed reviewer does this. In mode 1 you do, read-only again while reviewing. After 3 loops with open findings, apply the terminal state from protocol.md.
+   With the reviewer subagent, send `RE-REVIEW <loop> → <ref>` as its **own** message once the fixes are in (never folded into an `ANSWERS` message); the resumed reviewer does this. In mode 1 you do, read-only again while reviewing. After 3 loops with open findings, apply the terminal state from protocol.md.
 3. Optional outputs (ask once, in one AskUserQuestion with multiSelect):
    - post findings as PR review comments (outward-facing; post exactly what was shown and approved);
    - copy `review.md` into the repo;
