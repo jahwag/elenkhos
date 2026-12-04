@@ -42,20 +42,22 @@ Requires `python3` (3.10+) on `PATH` for the hooks, and a recent Claude Code: se
 
 | Mode | Who reviews | Who defends | Channel |
 |---|---|---|---|
-| **1 (you defend)** | the main session | you | one-line `AskUserQuestion` rounds (blockers one at a time); full findings in `review.md`; one approval question gates the fixes |
+| **you defend** (default for your work and third-party PRs) | the `elenkhos:reviewer` subagent | you; main answers the facts it can look up and relays intent questions | at most 3 one-line `AskUserQuestion` questions per round; full findings in `review.md`; one approval question gates the fixes |
 | **2 (self)** | the `elenkhos:reviewer` subagent, which never sees Claude's rationale | the main Claude, with evidence | rounds as files plus `SendMessage`; intent/tradeoff questions are relayed to you verbatim |
+| **1 (in-context)** | the main session | you | as above; only on explicit request or without subagents, and only with a written pre-verdict checklist |
 | **session** | the reviewer | the target session if it is live (cross-session `SendMessage`, brokered by main), otherwise its transcript plus you | as mode 2 |
 
 Claude is told to invoke mode 2 on its own before it claims non-trivial work is done or opens a PR.
-Skill descriptions alone trigger this unreliably (about 1 in 3 in our evals), so there is an opt-in gate:
+Skill descriptions alone trigger this unreliably (about 1 in 3 in our evals), so there is a gate:
 
-### Auto self-review gate (opt-in per project)
+### Auto self-review gate
 
-Enable it with `touch .claude/elenkhos-auto` in a project, or `ELENKHOS_AUTO=1` (`ELENKHOS_AUTO=0` forces it off). Then:
-
-- If the session edited files since its last elenkhos review and its final message claims the work
-  is done, ready or fixed, the Stop hook sends Claude back once to run `/elenkhos --self`.
-- `gh pr create` / `glab mr create` with unreviewed edits is denied with the same instruction.
+- **On by default:** `gh pr create` / `glab mr create` with edits made since the last elenkhos
+  review is denied, with an instruction to run `/elenkhos --self` first.
+- **Opt-in per project** (`touch .claude/elenkhos-auto`, or `ELENKHOS_AUTO=1`): if the session edited
+  files since its last review and its final message claims the work is done, ready or fixed, the
+  Stop hook sends Claude back once to run `/elenkhos --self`.
+- `ELENKHOS_AUTO=0` turns both off.
 - Claude can answer `elenkhos: trivial` (with a reason) for typo or docs-only changes.
 
 It nudges at most once per batch of edits, never loops, and never fires in subagents.
@@ -72,9 +74,15 @@ pipelines, infra, and public APIs get `deep`).
 
 ### The verdict
 
-`SHIP` only when no blocker or major finding is open or unresolved. The reviewer never yields: you
-can still merge over a `DON'T SHIP`, but the dissent stays on record. After fixes, the reviewer
-re-checks them for up to 3 loops.
+`SHIP` only when no blocker or major finding is open or unresolved and the review's checklist is
+complete. Every review also judges scope: an over-engineered or unreviewably large change is a major
+finding, with the cuts named. `BLOCKED` means the review couldn't complete its checks (denied or
+failed tools) and lists what is missing. The reviewer never yields: you can still merge over a
+`DON'T SHIP`, but the dissent stays on record. Every applied fix, PR text included, is re-reviewed
+(tests re-run) before it's reported done, for up to 3 loops.
+
+Code, plans, estimates/spreadsheets, PR and ticket prose, and ops proposals each get their own
+rubric. In Claude Code plan mode the review writes nothing to disk and runs its rounds inline.
 
 ## Suggested workflow
 
@@ -97,7 +105,7 @@ second to verify.
 
 elenkhos discloses its network and system access up front:
 
-- **The plugin's own code reaches nothing.** The hook (`hooks/auto-self-review.py`) is a local, stdlib-only script. It reads the hook payload and the session transcript, write small state files under the plugin data dir, and make no network calls.
+- **The plugin's own code reaches nothing.** The hook (`hooks/auto-self-review.py`) is a local, stdlib-only script. It reads the hook payload and the session transcript, writes small state files under the plugin data dir, and makes no network calls.
 - **During a review, the agent reaches whatever the review needs, read-only.** That covers:
   - `WebFetch`/`WebSearch` for docs and prior art;
   - the CLIs your environment already documents, such as `gh`, `ssh`, DB clients, and log or cloud CLIs;
@@ -124,6 +132,8 @@ tests/run-tests.sh    # auto self-review gate tests (CI runs these)
 
 ## Troubleshooting
 
+- **"Unknown skill: elenkhos" right after installing or updating**: the running session hasn't loaded
+  the new plugin yet. Run `/reload-plugins` or start a new session.
 - **References look garbled** (dropped words, hash markers): a context-compression tool (MCP proxy,
   token saver) rewrote them. Exclude this plugin's directory from compression; the skill also tells
   Claude to retrieve the original.
@@ -147,7 +157,7 @@ are visible only from adjacent files: deploy replicas, a payments client docstri
 write-up, and the API docs.
 
 ```
-claude plugin eval . --scaffold --allow-tools Bash Agent SendMessage --judge-model sonnet
+claude plugin eval . --scaffold --allow-tools Bash Write Edit Agent SendMessage --judge-model sonnet
 ```
 
 On Ubuntu, the eval sandbox needs bubblewrap's AppArmor profile (see the Claude Code sandboxing docs).

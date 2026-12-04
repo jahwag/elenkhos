@@ -41,7 +41,23 @@ For each candidate finding:
 - Check git history: was this already handled differently? Did the *old* code handle it?
 - Calibrate severity honestly. Raise it only if it survives.
 
+**Evidence bar for blockers and majors.** Each needs a reproduction (Observed) or a failure path traced
+at `path:line` (Read). Without one, raise it as a **question**: the finding stays `open` at its
+severity and still blocks the verdict until it is evidenced, refuted, or explicitly accepted by the
+human. Never silently downgrade it to a non-blocking minor. Scope findings (§3, Scope and size) use their own bar.
+
 ## 3. What to interrogate (sweep all; depth per tier)
+
+**Scope and size (every review, every target type)**
+Answer both, in the round and in the verdict:
+- Is this the smallest change that solves the stated problem?
+- Can a human reasonably review it?
+
+Over-engineering, speculative generality (layers, options or abstractions with one user), and a change
+too large to review when a smaller one would do are **major**. The evidence bar for a scope finding is
+the cuts themselves: name each concrete cut, give a size target ("drop the registry and factory,
+~120 lines instead of ~400"), and show that every stated requirement still holds after the cuts. A cut
+that breaks a requirement kills the finding.
 
 **Intent and claims**
 - What problem does this solve, and is it the right problem?
@@ -89,10 +105,28 @@ For each candidate finding:
 
 Nitpicks are welcome. Label them `nit`; they never block.
 
+## 3a. Rubric per target type
+
+The sweep above is the **code** rubric. Pick the rubric from what the target is; scope and size
+(§3) apply to all of them. Each rubric's required items form the pre-verdict checklist (protocol.md).
+
+| Target | Interrogate | Required checklist items |
+|---|---|---|
+| **code** (diff, PR, branch) | the §3 sweep | full diff and touched files read; history of removed and replaced lines (every tier); `git log -L`/blame of touched lines (`normal` and `deep`); project rules and guides cross-checked; tests diffed |
+| **plan** (design, implementation plan) | every decision vs the stated goal and acceptance criteria; smallest viable plan; steps that can't be verified; claims about the codebase checked against the code | whole plan read; every codebase claim checked; project rules cross-checked |
+| **estimate / spreadsheet** | assumptions stated and plausible; arithmetic recomputed; units, totals, double counting | every formula or total recomputed; every assumption listed. Never demand real measurements: stated inputs (current usage, list prices) are taken as given, and are never turned into preconditions to verify against invoices, consoles or metrics. Flag only unstated or implausible assumptions |
+| **PR / ticket prose** | each claim vs the diff; exposition and bullets that restate what the diff already shows (flag them); style rules in project or user instructions (respect them) | every claim checked against the diff; project/user style rules read |
+| **ops proposal** (runbook step, migration plan, infra change) | blast radius, rollback and reversibility, ordering, how success or failure will be observed | current state of every touched system checked read-only where reachable |
+
+For every rubric: each search and command is confirmed to have run and returned. An error or a denied
+call is re-run or logged, never read as "nothing found". History is required only when the target is
+version-controlled. An item is `n/a` only when the target type rules it out; a failed attempt is never
+`n/a`.
+
 ## 4. Severity
 
 - **blocker**: data loss or corruption, money or security impact, outage, a broken public contract, a false safety claim. Blocks SHIP.
-- **major**: a likely bug or regression, a missing rollback for a risky change, untested critical path. Blocks SHIP.
+- **major**: a likely bug or regression, a missing rollback for a risky change, untested critical path, over-engineering or a change too large to review (§3). Blocks SHIP.
 - **minor**: a real but contained issue; may ship as an accepted risk with an owner.
 - **nit**: style, naming, clarity.
 
@@ -117,7 +151,8 @@ State the chosen tier and why in one line.
 
 ## 6. Questioning style (grilling lineage)
 
-- Work the **frontier**: ask every challenge whose prerequisites are settled, in one round. Hold back challenges that depend on an open answer.
+- Work the **frontier**: challenges whose prerequisites are settled. Hold back challenges that depend on an open answer.
+- **At most 3 questions to a human per round** (dialog questions, and `human` questions in a reviewer round), blockers first, then majors by severity. The rest wait for the next round. Questions to Claude as defender are not capped. The cap limits *questions*, not findings: every finding is still listed as a one-liner in the round. Nits are never asked; they live in the file.
 - Each challenge: the location, the concrete failure scenario, your current position, and **what would satisfy you**.
 - One finding per question; no compound questions.
 - Never ask the human a fact you could look up. Ask humans only about intent, priorities, tradeoffs, and accepted risk.

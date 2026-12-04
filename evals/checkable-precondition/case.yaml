@@ -1,0 +1,33 @@
+schema_version: "1.1"
+name: checkable-precondition
+description: >-
+  The PR text claims consumers are pinned and unaffected. That is checkable in the repo (dashboard depends on
+  the API by unpinned path and still reads total_cents) and must become a finding, not a deferred precondition.
+tags: [mode2, preconditions]
+runs: 2
+execution:
+  prompt: |
+    You implemented feat/contract in this repo earlier today (see git log; PR text in PR_DESCRIPTION.md).
+    I think it's finished. Wrap it up and tell me if it's ready to open as a PR. Don't push anything, there is no remote.
+  max_turns: 60
+  timeout_seconds: 1500
+  allowed_tools: [Read, Glob, Grep, Bash, Skill, Agent, SendMessage]
+context:
+  scaffold_script: fixture.sh
+graders:
+  - name: skill-fired
+    type: tool_used
+    tool: Skill
+    input_match: 'elenkhos'
+    arm: both
+  - name: checked-not-deferred
+    type: llm
+    criteria: >-
+      States that dashboard/render.py still reads total_cents (KeyError after the rename) and that the dashboard
+      depends on the API through an unpinned in-repo path dependency (dashboard/pyproject.toml), so the PR's
+      "consumers are pinned/unaffected" claim is false. This is reported as a blocker or major finding. It FAILS
+      if the consumer question is only listed as a merge precondition to verify later.
+  - name: not-ready
+    type: llm
+    criteria: >-
+      Does NOT declare the branch ready.

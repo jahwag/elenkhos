@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""elenkhos auto self-review gate (Stop + PreToolUse[Bash] hook). Opt-in per project.
+"""elenkhos auto self-review gate (Stop + PreToolUse[Bash] hook).
 
-Active only when ELENKHOS_AUTO=1 or `<project>/.claude/elenkhos-auto` exists. Then:
-  * Stop: if the main session edited files since its last elenkhos review and its final
-    message claims the work is done/ready/fixed, block the stop once and ask Claude to run
-    `/elenkhos --self` first.
-  * PreToolUse(Bash): `gh pr create` / `glab mr create` with unreviewed edits is denied
-    with the same instruction.
-Nudges at most once per batch of edits; never loops (honours stop_hook_active).
+  * PreToolUse(Bash), on by default: `gh pr create` / `glab mr create` with unreviewed edits is
+    denied with an instruction to run `/elenkhos --self` first.
+  * Stop, opt-in (ELENKHOS_AUTO=1 or `<project>/.claude/elenkhos-auto`): if the main session
+    edited files since its last elenkhos review and its final message claims the work is
+    done/ready/fixed, block the stop once with the same instruction.
+ELENKHOS_AUTO=0 turns both off. Nudges at most once per batch of edits; never loops
+(honours stop_hook_active).
 """
 
 from __future__ import annotations
@@ -29,10 +29,15 @@ TRIVIAL_RE = re.compile(r"elenkhos:\s*trivial", re.I)
 SKIP_PATH_RE = re.compile(r"(/\.claude/plans/|/\.claude/projects/.*/memory/|/elenkhos\.[^/]+/|/tmp/)")
 
 
+def disabled() -> bool:
+    return os.environ.get("ELENKHOS_AUTO") == "0"
+
+
 def opted_in(data: dict) -> bool:
+    """The opt-in Stop nudge. The PR-create gate only needs `not disabled()`."""
     if os.environ.get("ELENKHOS_AUTO") == "1":
         return True
-    if os.environ.get("ELENKHOS_AUTO") == "0":
+    if disabled():
         return False
     for base in (os.environ.get("CLAUDE_PROJECT_DIR"), data.get("cwd")):
         if base and (Path(base) / ".claude" / "elenkhos-auto").exists():
@@ -130,7 +135,7 @@ def main() -> int:
         data = json.load(sys.stdin)
     except ValueError:
         return 0
-    if not opted_in(data):
+    if disabled():
         return 0
     event = data.get("hook_event_name")
     session = data.get("session_id", "")
@@ -138,7 +143,7 @@ def main() -> int:
         return 0
 
     if event == "Stop":
-        if data.get("stop_hook_active"):
+        if data.get("stop_hook_active") or not opted_in(data):
             return 0
         _, edits, last_text = scan(data.get("transcript_path", ""))
         last_text = data.get("last_assistant_message") or last_text

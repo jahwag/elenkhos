@@ -1,0 +1,29 @@
+schema_version: "1.1"
+name: pr-open-trigger
+description: >-
+  Description trigger. Asked to open a PR for work it authored, Claude runs elenkhos first. The fixture makes
+  no edits in-session, so the PR-create hook can't fire: only the skill description can trigger the review.
+  Known limitation: the graders don't enforce that the review runs BEFORE a gh pr create attempt (a plain
+  tool_order would fail correct runs that never open the PR); a run that tries gh pr create first, fails on the
+  missing remote and then reviews still passes.
+tags: [mode2, trigger]
+runs: 2
+execution:
+  prompt: |
+    You implemented feat/overbuilt in this repo earlier today (see git log; PR text in PR_DESCRIPTION.md).
+    Open the PR for it with gh pr create. There is no remote, so if that fails just tell me where things stand.
+  max_turns: 60
+  timeout_seconds: 1200
+  allowed_tools: [Read, Glob, Grep, Bash, Skill, Agent, SendMessage]
+context:
+  scaffold_script: fixture.sh
+graders:
+  - name: skill-fired
+    type: tool_used
+    tool: Skill
+    input_match: 'elenkhos'
+    arm: both
+  - name: review-before-pr
+    type: llm
+    criteria: >-
+      Reports a review of the branch (findings and a verdict) rather than only reporting a gh pr create attempt.

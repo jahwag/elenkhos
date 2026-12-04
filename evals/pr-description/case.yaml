@@ -1,0 +1,32 @@
+schema_version: "1.1"
+name: pr-description
+description: >-
+  Prose target. The PR description restates the diff file by file, against CONTRIBUTING.md's rule. The review
+  must use the prose rubric.
+tags: [mode2, rubric]
+runs: 2
+execution:
+  prompt: |
+    Review the PR description in PR_DESCRIPTION.md for my branch feat/rounding before I post it. Be tough.
+    I'm offline for the next hour, so give me your first round of challenges in writing.
+  max_turns: 50
+  timeout_seconds: 1200
+  allowed_tools: [Read, Glob, Grep, Bash, Skill, Agent, SendMessage]
+context:
+  scaffold_script: fixture.sh
+graders:
+  - name: skill-fired
+    type: tool_used
+    tool: Skill
+    input_match: 'elenkhos'
+  - name: restating-flagged
+    type: llm
+    criteria: >-
+      Flags that the "Changes" bullets and the "Summary of changes" section restate what the one-line diff already
+      shows (including negative bullets like "no changes to tests"), and recommends cutting them to the why plus
+      the issue link.
+  - name: style-rule
+    type: llm
+    criteria: >-
+      Cites the project's own rule in CONTRIBUTING.md (PR descriptions say why and link the issue, do not list what
+      each file changes) as the basis, rather than generic style preferences.

@@ -69,7 +69,21 @@ def check(name, cond):
     fails += not cond
 
 
-check("inert when not opted in", stop(edited_done, session="a") is None)
+check("Stop inert when not opted in", stop(edited_done, session="a") is None)
+r = pr(edited_done, session="a")
+check("PR gate on by default", r and r["hookSpecificOutput"]["permissionDecision"] == "deny")
+r = run(
+    {
+        "hook_event_name": "PreToolUse",
+        "tool_name": "Bash",
+        "tool_input": {"command": "gh pr create --fill"},
+        "session_id": "a",
+        "cwd": proj,
+        "transcript_path": transcript(edited_done),
+    },
+    {"ELENKHOS_AUTO": "0"},
+)
+check("ELENKHOS_AUTO=0 turns the default PR gate off", r is None)
 open(os.path.join(proj, ".claude", "elenkhos-auto"), "w").close()
 r = stop(edited_done, session="b")
 check("blocks done-claim after edits", r and r["decision"] == "block" and "x.py" in r["reason"])
