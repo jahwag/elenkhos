@@ -2,7 +2,7 @@
 # Builds a small "invoices" repo in the CURRENT directory, then checks out branch "$1" (default main).
 #   main            baseline; also holds estimates/hosting-2027.md (ESTIMATE case)
 #   feat/overbuilt  OVERBUILT  issue #42 asks for one CSV export; the branch adds an abstract exporter,
-#                              a registry, a factory and a YAML config for that single format. Correct.
+#                              a registry, a factory and a JSON config for that single format. Correct.
 #   feat/contract   CONTRACT   renames total_cents -> amount_cents in the API; dashboard/render.py (an
 #                              in-repo consumer with an unpinned path dependency) still reads total_cents.
 #                              PR text claims consumers are pinned and unaffected: checkable, and false.

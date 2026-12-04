@@ -15,7 +15,7 @@ Changes driven by an audit of 21 real-world runs.
 - **Rubrics per target type:** code, plans, estimates/spreadsheets, PR/ticket prose, and ops proposals. Estimate reviews check assumptions and arithmetic and never demand real measurements. Prose reviews flag text that restates the diff and respect project style rules.
 - **Evidence bar for blockers and majors:** each needs a reproduction or a cited failure path. Without one it is raised as a question that still blocks until it is evidenced, refuted or accepted.
 - **Merge preconditions only for facts that can't be checked at review time**, each with the reason. Anything checkable (lockfiles, in-repo consumers, CI) is checked now.
-- **Fewer dialogs:** at most 3 questions per round, and nits stay in the file. Every finding is still listed. The approval gate is skipped when you already said to fix.
+- **Fewer dialogs:** at most 3 questions to you per round, and nits stay in the file. Every finding is still listed. The approval gate is skipped when you already said to fix.
 - **Re-review is required after every applied fix**, prose and PR text included. It re-runs the tests through the defender, not just a re-read.
 
 ### Added
@@ -25,7 +25,8 @@ Changes driven by an audit of 21 real-world runs.
 - **README troubleshooting** for "Unknown skill" right after an install.
 
 ### Fixed
-- Rounds no longer overwrite each other in the plan file in plan mode. A review whose tools mostly failed can no longer end in SHIP.
+- In plan mode the review is instructed to keep rounds inline instead of writing them into the plan file, where they overwrote each other. Plan-mode transport has no eval yet: `claude plugin eval` can't set a permission mode.
+- A review that couldn't complete its required checks is instructed to return `BLOCKED` instead of SHIP. Previously a review whose tools mostly failed could still SHIP.
 
 ## [1.0.1] - 2026-11-29
 

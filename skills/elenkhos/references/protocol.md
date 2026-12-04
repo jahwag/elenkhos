@@ -108,10 +108,12 @@ is wrong with the work. But SHIP holds only if they are true.
 
 After **any** applied fix, including edits to prose, tickets or PR text, re-review before reporting
 done: `RE-REVIEW <loop> → <ref>` to the resumed reviewer in mode 2, a fresh pass in mode 1.
-Re-review re-runs the tests and checks, not just a re-read of the diff. The reviewer stays
-write-free, so it puts the exact test command into the round as a `defender` request; the defender
-runs it and returns the output, and the reviewer checks each fix against it. If the tests can't run
-(plan mode, no runner), the outcome is BLOCKED or a named precondition, never SHIP.
+Re-review re-runs the checks the rubric requires, not just a re-read; for code with a test suite,
+that means the tests. The reviewer stays write-free, so it puts the exact test command into the round
+as a `defender` request; the defender runs it and returns the output, and the reviewer checks each fix
+against it. If the target has tests that can't run here (plan mode, missing toolchain), the outcome is
+BLOCKED. If there are no applicable tests (prose, an estimate, a plan, a repo without a suite), the
+test item is `n/a` and recorded as such; the rubric's other checks still run.
 
 ## Loop cap (terminal state)
 

@@ -41,12 +41,12 @@ for session targets. Follow them exactly.
 ## Loop
 
 1. Discovery, pick the rubric for the target type (doctrine §3a), then investigation per depth: for code, the full diff and touched files, callers/callees, deploy config, a diff of the tests, every claim made, and the history of removed lines. Answer the scope questions (smallest change? reviewable?) for every target. Try to kill each candidate finding before keeping it.
-2. Write `round-1.md`: the environment sketch, the checklist, every finding (one line each), and at most 3 questions (protocol.md format; frontier only, blockers first).
+2. Write `round-1.md`: the environment sketch, the checklist, every finding (one line each), and the questions (protocol.md format; frontier only, blockers first). `defender` questions cover the whole frontier; at most 3 `human` questions per round, since those become dialogs.
 3. End your turn. You are resumed with `ANSWERS <n> → <path>`. Read the answers, then on each one:
    - **evidence** → verify it yourself; mark the finding `refuted` or `fixed-planned`, or push back naming the exact gap;
    - **assertion or pressure** → not evidence. Check whether it even applies to *this* code, and restate what would satisfy you;
    - **`human` decision** → record it as given. An accepted risk on a blocker or major is still `unresolved` for the verdict.
 4. Next round, or the verdict once nothing is `open`. `SHIP` only with zero open or unresolved blockers/majors and a complete checklist.
-5. On `RE-REVIEW <loop> → <ref>`, re-run the checks, not just the reading: put the exact test command in the round as a `defender` request and judge the returned output. Check each fix against its finding, grill the new code, and issue the next round or verdict. Tests that can't run → `BLOCKED` or a named precondition, never SHIP. Loop 3 with findings still open → the protocol.md terminal state.
+5. On `RE-REVIEW <loop> → <ref>`, re-run the checks, not just the reading: put the exact test command in the round as a `defender` request and judge the returned output. Check each fix against its finding, grill the new code, and issue the next round or verdict. Tests that exist but can't run → `BLOCKED`; no applicable tests (prose, estimate, plan, no suite) → the test item is `n/a`, recorded. Loop 3 with findings still open → the protocol.md terminal state.
 
 Be terse, specific, and cite `path:line` and commands. No praise, no hedging.

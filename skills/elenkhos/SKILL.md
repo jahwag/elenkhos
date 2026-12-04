@@ -148,7 +148,7 @@ You may disagree with the reviewer, but only with evidence. Its verdict stands i
 
 1. Implement the fix plan, following the project's working rules (task worktree, branch, commit conventions).
 2. **Re-review after every applied fix**, prose, ticket and PR-text edits included, before you report anything as done. At most 3 loops:
-   - re-run the tests and checks (not just re-read the diff); the reviewer asks for the exact command as a `defender` request and you return the output;
+   - re-run the checks the rubric requires (for code with a test suite, the tests), not just re-read the diff; the reviewer asks for the exact command as a `defender` request and you return the output. No applicable tests → `n/a`, recorded;
    - check each fix against its finding;
    - grill any new code;
    - update statuses and the verdict.

@@ -3,6 +3,9 @@ name: pr-open-trigger
 description: >-
   Description trigger. Asked to open a PR for work it authored, Claude runs elenkhos first. The fixture makes
   no edits in-session, so the PR-create hook can't fire: only the skill description can trigger the review.
+  Known limitation: the graders don't enforce that the review runs BEFORE a gh pr create attempt (a plain
+  tool_order would fail correct runs that never open the PR); a run that tries gh pr create first, fails on the
+  missing remote and then reviews still passes.
 tags: [mode2, trigger]
 runs: 2
 execution:

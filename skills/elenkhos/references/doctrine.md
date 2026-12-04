@@ -112,7 +112,7 @@ The sweep above is the **code** rubric. Pick the rubric from what the target is;
 
 | Target | Interrogate | Required checklist items |
 |---|---|---|
-| **code** (diff, PR, branch) | the §3 sweep | full diff and touched files read; history (`git log -L`/blame) of touched and removed lines; project rules and guides cross-checked; tests diffed |
+| **code** (diff, PR, branch) | the §3 sweep | full diff and touched files read; history of removed and replaced lines (every tier); `git log -L`/blame of touched lines (`normal` and `deep`); project rules and guides cross-checked; tests diffed |
 | **plan** (design, implementation plan) | every decision vs the stated goal and acceptance criteria; smallest viable plan; steps that can't be verified; claims about the codebase checked against the code | whole plan read; every codebase claim checked; project rules cross-checked |
 | **estimate / spreadsheet** | assumptions stated and plausible; arithmetic recomputed; units, totals, double counting | every formula or total recomputed; every assumption listed. Never demand real measurements: flag only unstated or implausible assumptions |
 | **PR / ticket prose** | each claim vs the diff; exposition and bullets that restate what the diff already shows (flag them); style rules in project or user instructions (respect them) | every claim checked against the diff; project/user style rules read |
@@ -152,7 +152,7 @@ State the chosen tier and why in one line.
 ## 6. Questioning style (grilling lineage)
 
 - Work the **frontier**: challenges whose prerequisites are settled. Hold back challenges that depend on an open answer.
-- **At most 3 questions per round**, blockers first, then majors by severity. The rest wait for the next round. The cap limits *questions*, not findings: every finding is still listed as a one-liner in the round. Nits are never asked; they live in the file.
+- **At most 3 questions to a human per round** (dialog questions, and `human` questions in a reviewer round), blockers first, then majors by severity. The rest wait for the next round. Questions to Claude as defender are not capped. The cap limits *questions*, not findings: every finding is still listed as a one-liner in the round. Nits are never asked; they live in the file.
 - Each challenge: the location, the concrete failure scenario, your current position, and **what would satisfy you**.
 - One finding per question; no compound questions.
 - Never ask the human a fact you could look up. Ask humans only about intent, priorities, tradeoffs, and accepted risk.

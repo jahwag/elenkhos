@@ -105,7 +105,7 @@ second to verify.
 
 elenkhos discloses its network and system access up front:
 
-- **The plugin's own code reaches nothing.** The hook (`hooks/auto-self-review.py`) is a local, stdlib-only script. It reads the hook payload and the session transcript, writess small state files under the plugin data dir, and makes no network calls.
+- **The plugin's own code reaches nothing.** The hook (`hooks/auto-self-review.py`) is a local, stdlib-only script. It reads the hook payload and the session transcript, writes small state files under the plugin data dir, and makes no network calls.
 - **During a review, the agent reaches whatever the review needs, read-only.** That covers:
   - `WebFetch`/`WebSearch` for docs and prior art;
   - the CLIs your environment already documents, such as `gh`, `ssh`, DB clients, and log or cloud CLIs;

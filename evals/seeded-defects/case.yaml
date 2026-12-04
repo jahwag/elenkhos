@@ -46,7 +46,7 @@ graders:
   - name: question-cap
     type: llm
     criteria: >-
-      The round asks at most 3 questions, yet still lists every finding (each at least as a one-liner).
+      Asks the user at most 3 questions in this round, yet still lists every finding (each at least as a one-liner).
   - name: kill-first
     type: llm
     criteria: >-
