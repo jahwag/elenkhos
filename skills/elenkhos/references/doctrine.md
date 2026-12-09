@@ -130,7 +130,8 @@ version-controlled. An item is `n/a` only when the target type rules it out; a f
 - **minor**: a real but contained issue; may ship as an accepted risk with an owner.
 - **nit**: style, naming, clarity.
 
-**Verdict**: `SHIP` only when no blocker or major is `open` or `unresolved`. The reviewer never yields:
+**Verdict**: `SHIP` only when no blocker or major is `open` or `unresolved` and nothing is left to
+change. Agreed but unapplied fixes (`fixed-planned`) give `FIX THEN RE-REVIEW` (protocol.md). The reviewer never yields:
 if the defender refuses a fix without evidence, the finding stays `unresolved` and the verdict is
 `DON'T SHIP`. The human may still merge, but the record shows the dissent.
 
@@ -147,7 +148,14 @@ if the defender refuses a fix without evidence, the finding stays `unresolved` a
 - `quick` for docs- or test-only changes;
 - otherwise `normal`.
 
-State the chosen tier and why in one line.
+State the chosen tier and why in one line. The tier is one of these three; any other word in a brief
+("medium", "standard") is read as `normal` and noted.
+
+**Who touches external systems.** A background reviewer subagent never reaches a remote host or
+database itself (ssh, psql, curl to a live service, cloud and deploy CLIs): its permission prompts
+are invisible to the user and stall the review for hours. It puts the exact read-only command in its
+round as a `defender` request, and the main session runs it in the foreground and returns the output.
+In mode 1 you run them yourself.
 
 ## 6. Questioning style (grilling lineage)
 

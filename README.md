@@ -26,6 +26,13 @@ discovered from your `CLAUDE.md`/`AGENTS.md`, skills, memory, repo docs and CI/I
 /plugin install elenkhos@elenkhos
 ```
 
+Third-party marketplaces don't auto-update by default, so you can stay on an old version for weeks
+without noticing. Turn auto-update on in `/plugin` → Marketplaces → elenkhos, or update by hand:
+
+```
+claude plugin marketplace update elenkhos && claude plugin update elenkhos@elenkhos
+```
+
 Requires `python3` (3.10+) on `PATH` for the hooks, and a recent Claude Code: self review uses `SendMessage` to resume subagents, and session review uses cross-session messaging (v2.1.224+).
 
 ## Use
@@ -52,12 +59,17 @@ Skill descriptions alone trigger this unreliably (about 1 in 3 in our evals), so
 
 ### Auto self-review gate
 
-- **On by default:** `gh pr create` / `glab mr create` with edits made since the last elenkhos
-  review is denied, with an instruction to run `/elenkhos --self` first.
+- **On by default:** `gh pr create` / `gh pr merge` (and `glab mr create|merge`) with edits made
+  since the last elenkhos review is denied, with an instruction to run `/elenkhos --self` first.
+  Edits include Write/Edit calls, Bash commands that write files or commits (`sed -i`, redirects,
+  `tee`, `git commit`, scripts that write), and the same in this session's subagents. Scratch
+  writes in `/tmp`, plans and memory don't count.
+- **On by default:** ExitPlanMode is denied once when the plan was written or edited since the
+  last elenkhos verdict, and once while a spawned reviewer hasn't returned its verdict.
 - **Opt-in per project** (`touch .claude/elenkhos-auto`, or `ELENKHOS_AUTO=1`): if the session edited
   files since its last review and its final message claims the work is done, ready or fixed, the
   Stop hook sends Claude back once to run `/elenkhos --self`.
-- `ELENKHOS_AUTO=0` turns both off.
+- `ELENKHOS_AUTO=0` turns all of them off.
 - Claude can answer `elenkhos: trivial` (with a reason) for typo or docs-only changes.
 
 It nudges at most once per batch of edits, never loops, and never fires in subagents.
@@ -69,13 +81,15 @@ in writing with a provisional `DON'T SHIP`. It never answers its own questions.
 
 `quick` reads code and docs only. `normal` adds history, the PR/issue, CI, and test-env logs. `deep`
 adds incidents, prior art, and **read-only prod** logs and data, with every access logged in the
-review. The tier is auto-selected from the blast radius (migrations, auth, money, concurrency,
+review. The background reviewer never touches remote systems itself; it hands the exact read-only
+command to the main session, which runs it where you can see the permission prompt. The tier is auto-selected from the blast radius (migrations, auth, money, concurrency,
 pipelines, infra, and public APIs get `deep`).
 
 ### The verdict
 
-`SHIP` only when no blocker or major finding is open or unresolved and the review's checklist is
-complete. Every review also judges scope: an over-engineered or unreviewably large change is a major
+`SHIP` only when no blocker or major finding is open or unresolved, nothing is left to change, and
+the review's checklist is complete. Agreed fixes that aren't applied yet give `FIX THEN RE-REVIEW`,
+never "SHIP with changes". A plan's verdict covers the plan; the code built from it is reviewed again. Every review also judges scope: an over-engineered or unreviewably large change is a major
 finding, with the cuts named. `BLOCKED` means the review couldn't complete its checks (denied or
 failed tools) and lists what is missing. The reviewer never yields: you can still merge over a
 `DON'T SHIP`, but the dissent stays on record. Every applied fix, PR text included, is re-reviewed

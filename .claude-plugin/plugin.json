@@ -1,7 +1,7 @@
 {
   "name": "elenkhos",
-  "description": "Adversarial cross-examination reviewer (Socratic elenkhos). Grills you, another Claude session, or Claude itself on a change until every finding is settled by evidence: researches adjacent code, history, logs, data and incidents, never concedes to assertion, and gates fixes behind your approval. Ships an auto self-review gate before `gh pr create`.",
-  "version": "1.1.0",
+  "description": "Adversarial cross-examination reviewer (Socratic elenkhos). Grills you, another Claude session, or Claude itself on a change until every finding is settled by evidence: researches adjacent code, history, logs, data and incidents, never concedes to assertion, and gates fixes behind your approval. Ships auto self-review gates before `gh pr create`/`merge` and before leaving plan mode.",
+  "version": "1.2.0",
   "author": {
     "name": "jahwag",
     "url": "https://github.com/jahwag"

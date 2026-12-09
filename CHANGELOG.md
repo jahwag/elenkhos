@@ -4,6 +4,40 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-09
+
+Changes driven by an audit of 34 real-world sessions since 1.1.0. The reviews themselves held up
+(almost every finding was real); the failures were around them: code shipped unreviewed after a
+reviewed plan, plans reviewed only when the user rejected ExitPlanMode, SHIP issued with changes still
+pending, and background reviewers stalled on invisible permission prompts.
+
+### Added
+- **ExitPlanMode gate (default on):** denied once when the plan was written or edited since the last
+  elenkhos verdict, and once while a spawned reviewer hasn't returned its verdict.
+- **`FIX THEN RE-REVIEW` verdict:** required whenever an agreed fix isn't applied yet. "SHIP with
+  changes" / "SHIP as amended" is no longer a verdict.
+- **Fixed brief template:** target (always the whole branch vs base), every relevant user message
+  verbatim (not only the latest), depth (quick/normal/deep), round dir, skill dir. The reviewer flags
+  rationale, earlier verdicts and narrowed scope in the brief as protocol notes and ignores them.
+- README: how to turn on marketplace auto-update (third-party marketplaces don't auto-update).
+
+### Changed
+- **The PR gate sees real edits:** Bash commands that write files or commits (`sed -i`, redirects,
+  `tee`, `git commit`, scripts that write; heredoc bodies and quoted strings ignored), and edits made
+  by the session's subagents (elenkhos reviewers excluded). Scratch writes in /tmp, plans and memory
+  don't count. Previously only Write/Edit in the main transcript counted, which missed most PRs.
+- **`gh pr merge` / `glab mr merge` are gated** like PR creation.
+- **The reviewer never touches remote systems** (ssh, databases, live URLs, cloud CLIs, MCP); it
+  relays the exact read-only command as a `defender` request, and the main session runs it in the
+  foreground.
+- **A plan's verdict covers only the plan;** the code built from it is reviewed before a PR.
+- **The target is frozen per round:** changes go out only as `RE-REVIEW`, never inside answers.
+- **Teams:** teammates and subagents don't spawn the reviewer (handback failed); the lead runs the
+  review and never answers `human` questions itself.
+- Relays of a round or verdict to the user are at most 5 lines, decisions first. Product-intent
+  questions tagged `defender` go to the user.
+- The skill triggers whenever the user names elenkhos, and before ExitPlanMode on non-trivial plans.
+
 ## [1.1.0] - 2026-12-04
 
 Changes driven by an audit of 21 real-world runs.

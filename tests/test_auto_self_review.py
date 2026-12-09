@@ -157,5 +157,112 @@ check(
     )
     is None,
 )
+
+# --- edits made through Bash ---
+for cmd in [
+    "sed -i 's/a/b/' src/x.py",
+    "cat > src/x.py <<'EOF'\nx = 1\nEOF",
+    "printf 'x' >> README.md",
+    "git -C /r commit -m 'fix: x'",
+    "python3 - <<'EOF'\nfrom pathlib import Path\nPath('a.py').write_text('x')\nEOF",
+    "echo x | tee src/y.py",
+]:
+    check(f"bash write gates PR: {cmd.splitlines()[0]}", pr([a_tool("Bash", command=cmd)]) is not None)
+for cmd in [
+    "git status 2>&1 | head",
+    "grep -c foo src/x.py > /dev/null",
+    "gh api repos/o/r/pulls --jq '.[] | select(.n > 3)'",
+    "cat a.json > /tmp/a.json",
+    "python3 -I -c 'import json; print(json.load(open(\"a.json\")))'",
+    "awk '$6>=\"2026\"' f",
+    "cat > /tmp/mail/a.html <<'EOF'\n<p>Hi Sam,</p>\n<p>Thanks</p>\nEOF",
+    "setsid -f xclip -selection clipboard -t text/html -i <<'EOF'\n<p>Hi</p>\nEOF",
+    "cat >> ~/.claude/projects/-p/memory/rules.md <<'EOF'\n- rule\nEOF",
+    "sed -i 's/a/b/' /tmp/mail/x.html && xclip -i /tmp/mail/x.html",
+    "mkdir -p /tmp/deck && cd /tmp/deck && cat > plan.py <<'EOF'\nprint(1)\nEOF",
+    "cd /tmp; sort -u a > names.txt",
+]:
+    check(f"read-only bash doesn't gate: {cmd.splitlines()[0]}", pr([a_tool("Bash", command=cmd)]) is None)
+check("gh pr merge gated too", pr(edited_done, cmd="gh pr merge 12 --squash") is not None)
+
+
+# --- edits made by subagents ---
+def with_subagent(events, sub_events, agent_type="general-purpose"):
+    p = transcript(events)
+    d = os.path.join(p[: -len(".jsonl")], "subagents")
+    os.makedirs(d)
+    with open(os.path.join(d, "agent-x.jsonl"), "w") as f:
+        for e in sub_events:
+            f.write(json.dumps(e) + "\n")
+    with open(os.path.join(d, "agent-x.meta.json"), "w") as f:
+        json.dump({"agentType": agent_type}, f)
+    return p
+
+
+def ts(e, t):
+    return dict(e, timestamp=t)
+
+
+def pr_path(p, cmd="gh pr create --fill", session="s1"):
+    payload = {"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {"command": cmd}}
+    return run(dict(payload, session_id=session, cwd=proj, transcript_path=p))
+
+
+sub_edit = [ts(a_tool("Edit", file_path="/r/sub.py"), "2026-12-09T10:05:00Z")]
+check("subagent edit gates PR", pr_path(with_subagent([ts(u("go"), "2026-12-09T10:00:00Z")], sub_edit)) is not None)
+check(
+    "subagent edit before the review doesn't gate",
+    pr_path(with_subagent([ts(a_tool("Skill", skill="elenkhos"), "2026-12-09T10:10:00Z")], sub_edit)) is None,
+)
+check(
+    "subagent edit after the review gates",
+    pr_path(with_subagent([ts(a_tool("Skill", skill="elenkhos"), "2026-12-09T10:01:00Z")], sub_edit)) is not None,
+)
+check(
+    "elenkhos reviewer's own writes never gate",
+    pr_path(with_subagent([], [ts(a_tool("Bash", command="git commit -m x"), "t")], agent_type="elenkhos:reviewer")) is None,
+)
+
+
+# --- ExitPlanMode gate ---
+def exit_plan(events, session, extra_env=None):
+    payload = {"hook_event_name": "PreToolUse", "tool_name": "ExitPlanMode", "tool_input": {}}
+    return run(dict(payload, session_id=session, cwd=proj, transcript_path=transcript(events)), extra_env)
+
+
+plan_w = a_tool("Write", file_path="/home/u/.claude/plans/p.md", content="x")
+spawn = a_tool("Agent", subagent_type="elenkhos:reviewer", prompt="target: plan")
+verdict = u("<task-notification>VERDICT → /tmp/elenkhos.x/verdict.md | SHIP</task-notification>")
+r = exit_plan([u("plan it"), plan_w], "p1")
+check("unreviewed plan denied", r and r["hookSpecificOutput"]["permissionDecision"] == "deny")
+check("unreviewed plan denied only once", exit_plan([u("plan it"), plan_w], "p1") is None)
+check("reviewed plan allowed", exit_plan([plan_w, spawn, verdict], "p2") is None)
+r = exit_plan([plan_w, spawn], "p3")
+check("pending reviewer denied", r and "still cross-examining" in r["hookSpecificOutput"]["permissionDecisionReason"])
+r = exit_plan([plan_w, spawn, verdict, plan_w], "p4")
+check("plan edited after verdict denied", r and "RE-REVIEW" in r["hookSpecificOutput"]["permissionDecisionReason"])
+re_review = a_tool("SendMessage", to="a1", message="RE-REVIEW 1 → plan")
+check("re-reviewed plan allowed", exit_plan([plan_w, spawn, verdict, plan_w, re_review, verdict], "p5") is None)
+check("no plan edits -> no gate", exit_plan([u("q"), a_text("here is the plan")], "p6") is None)
+check(
+    "reviewer's own plan file ignored",
+    exit_plan([a_tool("Write", file_path="/home/u/.claude/plans/p-agent-a1.md")], "p7") is None,
+)
+check("trivial plan escape", exit_plan([plan_w, a_text("elenkhos: trivial (one-line config)")], "p8") is None)
+check("plan gate off with ELENKHOS_AUTO=0", exit_plan([plan_w], "p9", {"ELENKHOS_AUTO": "0"}) is None)
+check("plan edit doesn't gate a PR", pr([plan_w], session="p10") is None)
+check(
+    "mode 1 inline verdict counts",
+    exit_plan([plan_w, a_tool("Skill", skill="elenkhos"), a_text("VERDICT: SHIP (0 open)")], "p11") is None,
+)
+reviewed = [a_tool("Edit", file_path="/r/a.py"), a_tool("Skill", skill="elenkhos")]
+check(
+    "PR body with '>' after a review doesn't count as an edit",
+    pr(reviewed + [a_tool("Bash", command="gh pr create --body 'a > b'")], cmd="gh pr merge 1") is None,
+)
+r = pr(reviewed + [a_tool("Bash", command="git commit -am x && gh pr create --fill")], cmd="gh pr merge 1")
+check(
+    "commit chained onto gh pr create counts", r and "git commit -am x" in r["hookSpecificOutput"]["permissionDecisionReason"]
+)
 print("FAILED" if fails else "all passed")
 sys.exit(1 if fails else 0)
