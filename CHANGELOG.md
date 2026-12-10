@@ -25,7 +25,15 @@ pending, and background reviewers stalled on invisible permission prompts.
 - **The PR gate sees real edits:** Bash commands that write files or commits (`sed -i`, redirects,
   `tee`, `git commit`, scripts that write; heredoc bodies and quoted strings ignored), and edits made
   by the session's subagents (elenkhos reviewers excluded). Scratch writes in /tmp, plans and memory
-  don't count. Previously only Write/Edit in the main transcript counted, which missed most PRs.
+  don't count, including through variables (`f=$(mktemp)`) and `[[ a > b ]]` tests. Plain `mv`, `cp`,
+  `rm` and `patch` are deliberately not counted (mostly scratch cleanup); repo changes still reach a
+  PR through `git commit`, which counts. Previously only Write/Edit in the main transcript counted,
+  which missed most PRs.
+- **What counts as a verdict:** only a reviewer report (task notification, agent message, or the
+  Agent/SendMessage result) with a real outcome. `VERDICT: pending` in a review file, or VERDICT in
+  docs read during the review, no longer counts. `/elenkhos` in grep output no longer starts a review.
+- Adding or replacing the `## elenkhos review` record in a plan doesn't count as a plan change; any
+  other plan edit after the verdict, including through Bash, needs a re-review.
 - **`gh pr merge` / `glab mr merge` are gated** like PR creation.
 - **The reviewer never touches remote systems** (ssh, databases, live URLs, cloud CLIs, MCP); it
   relays the exact read-only command as a `defender` request, and the main session runs it in the
