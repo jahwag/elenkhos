@@ -148,6 +148,9 @@ tests/run-tests.sh    # auto self-review gate tests (CI runs these)
 
 - **"Unknown skill: elenkhos" right after installing or updating**: the running session hasn't loaded
   the new plugin yet. Run `/reload-plugins` or start a new session.
+- **Testing a checkout with `--plugin-dir` while elenkhos is installed**: disable the installed copy for
+  that run, or the installed version's hooks may be the ones that fire:
+  `claude --plugin-dir ./elenkhos --settings '{"enabledPlugins":{"elenkhos@elenkhos":false}}'`.
 - **References look garbled** (dropped words, hash markers): a context-compression tool (MCP proxy,
   token saver) rewrote them. Exclude this plugin's directory from compression; the skill also tells
   Claude to retrieve the original.

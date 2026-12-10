@@ -339,5 +339,12 @@ check(
     r and "RE-REVIEW" in r["hookSpecificOutput"]["permissionDecisionReason"],
 )
 check("F6: a Bash plan write isn't a code edit", pr([bash_plan], session="q11") is None)
+check(
+    "N1: a non-mktemp $(…) variable is not scratch",
+    pr([a_tool("Bash", command="R=$(git rev-parse --show-toplevel); sed -i s/a/b/ $R/src/x.py")]) is not None,
+)
+both = a_tool("Bash", command=f"sed -i s/a/b/ src/x.py && cat >> {PLAN} <<'EOF'\n- step\nEOF")
+check("N2: a command writing code and a plan counts as a code edit", pr([both], session="q12") is not None)
+check("N2: ...and as a plan edit", exit_plan([plan_w, spawn, verdict, both], "q13") is not None)
 print("FAILED" if fails else "all passed")
 sys.exit(1 if fails else 0)

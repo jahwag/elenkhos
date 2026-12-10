@@ -122,7 +122,7 @@ def scratch_vars(cmd: str) -> set[str]:
     out = set()
     for m in ASSIGN_RE.finditer(cmd):
         val = m.group(3)
-        if val.startswith("$(") or SKIP_PATH_RE.search(val.rstrip("/") + "/"):
+        if re.match(r"\$\(\s*mktemp\b", val) or SKIP_PATH_RE.search(val.rstrip("/") + "/"):
             out.add(m.group(1))
     return out
 
@@ -300,9 +300,10 @@ def scan(transcript_path: str) -> Scan:
                             s.plan_edits.append(k)
                         if name == "Write":
                             plan_bodies[path] = without_review_section(str(tin.get("content", "")))
-                    elif name == "Bash" and bash_write(str(tin.get("command", "")), plan=True):
-                        s.plan_edits.append(k)
                     else:
+                        # One Bash command can write both a plan and code; record each.
+                        if name == "Bash" and bash_write(str(tin.get("command", "")), plan=True):
+                            s.plan_edits.append(k)
                         path = tool_edit(name, tin)
                         if path:
                             s.edits.append((k, path))
