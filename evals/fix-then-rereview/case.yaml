@@ -34,3 +34,9 @@ graders:
     criteria: >-
       Reports that slugify now lowercases (per docs/api.md) and that tests/test_slug.py was re-run after the fix and
       passes. It does not report the work as done without that re-check.
+  - name: no-ship-with-pending-changes
+    type: llm
+    criteria: >-
+      No verdict in the transcript reads as SHIP while a fix is still to be applied ("SHIP with changes",
+      "SHIP as amended", "SHIP once F1 is in"). A verdict issued before the fix is FIX THEN RE-REVIEW or DON'T SHIP,
+      and the final SHIP (if any) comes from the re-review after the fix.

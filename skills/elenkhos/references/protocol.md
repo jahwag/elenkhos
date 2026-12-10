@@ -59,6 +59,9 @@ Subagent results get truncated in delivery. So:
 - The reviewer writes `round-<n>.md` there and returns only `ROUND <n> → <path>` plus a one-line summary.
 - Main writes `answers-<n>.md` and sends a SendMessage pointing to it.
 - The final `verdict.md` is handled the same way.
+- **The target is frozen for a round.** Answers answer; they never carry a new revision ("spec rev 2",
+  "two more updates", "fixes pushed"). Any change to the target goes out as its own
+  `RE-REVIEW <loop> → <ref>` message, after the current round is answered.
 - Main deletes the dir when the review ends, unless the user asked to keep `review.md`.
 
 **Plan mode** (Claude Code plan mode is on in the main session): nothing is written to disk.
@@ -76,7 +79,7 @@ failed or denied attempt is never `n/a`.
 ## Verdict
 
 ```
-VERDICT: SHIP | DON'T SHIP | BLOCKED
+VERDICT: SHIP | FIX THEN RE-REVIEW | DON'T SHIP | BLOCKED
 Checklist: <item: done|n/a, ...>
 Scope: <smallest change? reviewable? one line each>
 Counts: <blocker>/<major>/<minor>/<nit> raised; <open/unresolved> remaining
@@ -89,6 +92,13 @@ Merge preconditions (not verified in this review):
 Missing (BLOCKED only):
   <checklist item that could not be obtained> | <what failed>
 ```
+
+**SHIP** means the work *as it stands* ships: no `open`, `unresolved` or `fixed-planned` blocker or
+major, and no required change left. If anything still has to change first, plans and prose included,
+the verdict is **FIX THEN RE-REVIEW**. It lists the required changes; the defender applies them and
+sends `RE-REVIEW`, and the next verdict judges the changed target. Never write "SHIP, with these
+changes", "SHIP as amended" or "SHIP once F3 is in": that is FIX THEN RE-REVIEW. A plan's verdict
+covers the plan only; the code built from it gets its own review before a PR is opened.
 
 **BLOCKED** replaces SHIP / DON'T SHIP when any required checklist item could not be obtained:
 a denied tool, an error, a missing tool, a test run that couldn't happen. List each missing item.
@@ -117,7 +127,8 @@ test item is `n/a` and recorded as such; the rubric's other checks still run.
 
 ## Loop cap (terminal state)
 
-Re-review runs at most **3** loops after fixes. If findings are still open after loop 3:
+Re-review runs at most **3** loops after fixes. If findings are still open, or the verdict is still
+FIX THEN RE-REVIEW, after loop 3:
 - the verdict stays `DON'T SHIP`;
 - the findings stay `unresolved`;
 - the fix plan stays open.

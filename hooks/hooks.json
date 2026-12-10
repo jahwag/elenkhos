@@ -1,9 +1,9 @@
 {
-  "description": "elenkhos auto self-review gate: asks Claude to run /elenkhos --self before opening a PR with unreviewed edits (default on), and before reporting edited work as done (opt-in: ELENKHOS_AUTO=1 or .claude/elenkhos-auto). ELENKHOS_AUTO=0 turns both off.",
+  "description": "elenkhos auto self-review gate: asks Claude to run /elenkhos --self before opening or merging a PR with unreviewed edits and before leaving plan mode with an unreviewed plan (both default on), and before reporting edited work as done (opt-in: ELENKHOS_AUTO=1 or .claude/elenkhos-auto). ELENKHOS_AUTO=0 turns all of them off.",
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Bash",
+        "matcher": "Bash|ExitPlanMode",
         "hooks": [
           {"type": "command", "command": "python3 -I \"${CLAUDE_PLUGIN_ROOT}/hooks/auto-self-review.py\"", "timeout": 10}
         ]
