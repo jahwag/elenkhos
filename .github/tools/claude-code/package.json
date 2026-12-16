@@ -1,0 +1,7 @@
+{
+  "private": true,
+  "description": "Pinned Claude Code CLI for CI (claude plugin validate). Installed with npm ci so every package is hash-verified.",
+  "dependencies": {
+    "@anthropic-ai/claude-code": "2.1.331"
+  }
+}

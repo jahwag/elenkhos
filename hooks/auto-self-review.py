@@ -58,6 +58,11 @@ SCRIPT_WRITE_RE = re.compile(
 )
 
 
+def str_field(data: dict, key: str) -> str:
+    v = data.get(key)
+    return v if isinstance(v, str) else ""
+
+
 def disabled() -> bool:
     return os.environ.get("ELENKHOS_AUTO") == "0"
 
@@ -68,8 +73,8 @@ def opted_in(data: dict) -> bool:
         return True
     if disabled():
         return False
-    for base in (os.environ.get("CLAUDE_PROJECT_DIR"), data.get("cwd")):
-        if base and (Path(base) / ".claude" / "elenkhos-auto").exists():
+    for base in (os.environ.get("CLAUDE_PROJECT_DIR"), str_field(data, "cwd")):
+        if base and "\0" not in base and (Path(base) / ".claude" / "elenkhos-auto").exists():
             return True
     return False
 
@@ -163,16 +168,21 @@ def bash_write(cmd: str, plan: bool = False) -> str | None:
     return " ".join(sh[found.start() : found.start() + 60].split())[:40]
 
 
+def as_dict(x) -> dict:
+    """Transcripts and payloads are external input: treat anything that isn't an object as empty."""
+    return x if isinstance(x, dict) else {}
+
+
 def text_of(content, results: bool = True) -> str:
     """Text of a message; with results=False, tool_result blocks (tool output) are left out."""
     if isinstance(content, str):
         return content
     out = []
-    for b in content or []:
+    for b in content if isinstance(content, list) else []:
         if not isinstance(b, dict):
             continue
         if b.get("type") == "text":
-            out.append(b.get("text", ""))
+            out.append(str(b.get("text", "")))
         elif b.get("type") == "tool_result" and results:
             out.append(text_of(b.get("content")))
     return " ".join(out)
@@ -181,7 +191,7 @@ def text_of(content, results: bool = True) -> str:
 def tool_edit(name: str, tin: dict) -> str | None:
     """The edited path (or a bash label) if this tool call changes files, else None."""
     if name in EDIT_TOOLS:
-        path = tin.get("file_path") or tin.get("notebook_path") or ""
+        path = str_field(tin, "file_path") or str_field(tin, "notebook_path")
         return path if path and not SKIP_PATH_RE.search(path) else None
     if name == "Bash":
         label = bash_write(str(tin.get("command", "")))
@@ -219,7 +229,8 @@ def verdict_in(content, typed: str, agent_calls: set[str]) -> bool:
         if (
             isinstance(b, dict)
             and b.get("type") == "tool_result"
-            and b.get("tool_use_id") in agent_calls
+            and isinstance(b.get("tool_use_id"), str)
+            and b["tool_use_id"] in agent_calls
             and VERDICT_RE.search(text_of(b.get("content")))
         ):
             return True
@@ -242,7 +253,8 @@ def record_only(name: str, tin: dict, last_body: str | None) -> bool:
         return last_body is not None and without_review_section(str(tin.get("content", ""))) == last_body
     if name in ("Edit", "MultiEdit"):
         pairs = tin.get("edits") if name == "MultiEdit" else [tin]
-        for p in pairs or []:
+        pairs = pairs if isinstance(pairs, list) else []
+        for p in (as_dict(p) for p in pairs):
             old, new = str(p.get("old_string", "")), str(p.get("new_string", ""))
             # Adding or replacing the record, with the rest of the hunk unchanged.
             if not REVIEW_SECTION_RE.search(new) or without_review_section(new) != without_review_section(old):
@@ -265,10 +277,10 @@ def scan(transcript_path: str) -> Scan:
                 e = json.loads(line)
             except ValueError:
                 continue
-            if e.get("isSidechain"):
+            if not isinstance(e, dict) or e.get("isSidechain"):
                 continue
             k = _key(e, i)
-            content = (e.get("message") or {}).get("content")
+            content = as_dict(e.get("message")).get("content")
             if e.get("type") == "user":
                 typed = text_of(content, results=False)  # what the user (or harness) said, not tool output
                 if REVIEW_START_RE.search(typed):
@@ -283,10 +295,10 @@ def scan(transcript_path: str) -> Scan:
                 if not isinstance(b, dict):
                     continue
                 if b.get("type") == "text":
-                    texts.append(b.get("text", ""))
+                    texts.append(str(b.get("text", "")))
                 elif b.get("type") == "tool_use":
-                    name, tin = b.get("name", ""), b.get("input") or {}
-                    if name in ("Agent", "SendMessage") and b.get("id"):
+                    name, tin = str(b.get("name", "")), as_dict(b.get("input"))
+                    if name in ("Agent", "SendMessage") and isinstance(b.get("id"), str):
                         agent_calls.add(b["id"])
                     if name == "Skill" and re.search(r"(^|:)elenkhos$", str(tin.get("skill", ""))):
                         s.last_review, s.edits = k, []
@@ -342,7 +354,9 @@ def subagent_edits(transcript_path: str, since: str) -> list[tuple[str, str]]:
                     e = json.loads(line)
                 except ValueError:
                     continue
-                content = (e.get("message") or {}).get("content")
+                if not isinstance(e, dict):
+                    continue
+                content = as_dict(e.get("message")).get("content")
                 if e.get("type") != "assistant" or not isinstance(content, list):
                     continue
                 ts = str(e.get("timestamp", ""))
@@ -351,7 +365,7 @@ def subagent_edits(transcript_path: str, since: str) -> list[tuple[str, str]]:
                     continue
                 for b in content:
                     if isinstance(b, dict) and b.get("type") == "tool_use":
-                        path = tool_edit(b.get("name", ""), b.get("input") or {})
+                        path = tool_edit(str(b.get("name", "")), as_dict(b.get("input")))
                         if path:
                             out.append((f"{ts}#{i:08d}", path))
     return out
@@ -406,23 +420,30 @@ def plan_gate(s: Scan, session: str) -> None:
         )
 
 
+def command_of(data: dict) -> str:
+    return str_field(as_dict(data.get("tool_input")), "command")
+
+
 def main() -> int:
     try:
         data = json.load(sys.stdin)
     except ValueError:
         return 0
+    if not isinstance(data, dict):  # malformed payload: never crash (a crash would fail the gate open)
+        return 0
     if disabled():
         return 0
     event = data.get("hook_event_name")
-    session = data.get("session_id", "")
+    session = str_field(data, "session_id")
+    transcript = str_field(data, "transcript_path")
     if data.get("agent_type"):  # subagents never gate
         return 0
 
     if event == "Stop":
         if data.get("stop_hook_active") or not opted_in(data):
             return 0
-        s = scan(data.get("transcript_path", ""))
-        last_text = data.get("last_assistant_message") or s.last_text
+        s = scan(transcript)
+        last_text = str_field(data, "last_assistant_message") or s.last_text
         if not s.edits or TRIVIAL_RE.search(last_text or "") or not DONE_RE.search(last_text or ""):
             return 0
         last_key = s.edits[-1][0]
@@ -436,9 +457,9 @@ def main() -> int:
         return 0
     tool = data.get("tool_name")
     if tool == "ExitPlanMode":
-        plan_gate(scan(data.get("transcript_path", "")), session)
-    elif tool == "Bash" and PR_GATE_RE.search((data.get("tool_input") or {}).get("command", "")):
-        s = scan(data.get("transcript_path", ""))
+        plan_gate(scan(transcript), session)
+    elif tool == "Bash" and PR_GATE_RE.search(command_of(data)):
+        s = scan(transcript)
         if s.edits and not TRIVIAL_RE.search(s.last_text):
             deny(reason(s.edits))
     return 0
