@@ -73,3 +73,5 @@ jobs:
           python-version: "3.13"
       - run: pip install --require-hashes -r tests/requirements-fuzz.txt
       - run: python3 tests/fuzz_auto_self_review.py
+      - name: atheris (coverage-guided, ~30s)
+        run: python3 tests/fuzz_atheris.py -atheris_runs=150000

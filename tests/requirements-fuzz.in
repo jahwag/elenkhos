@@ -1,0 +1,4 @@
+# Fuzz-test dependencies. Regenerate the hash-pinned lock with:
+#   uv pip compile tests/requirements-fuzz.in --generate-hashes --universal --python-version 3.10 -o tests/requirements-fuzz.txt
+hypothesis
+atheris; python_version >= "3.12"
