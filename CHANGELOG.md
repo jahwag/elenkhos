@@ -4,6 +4,16 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Fixed
+- The auto self-review hook no longer crashes (and so fails open) on malformed input: a non-object
+  hook payload or `tool_input`, non-string `command`, `session_id` or `transcript_path` (an integer
+  path was opened as a file descriptor), and transcript lines or tool inputs with unexpected types.
+  A malformed transcript line is now skipped instead of aborting the scan. Found by the new fuzz tests.
+
+### Added
+- Property-based fuzz tests for the hook (`tests/fuzz_auto_self_review.py`, Hypothesis) and a CodeQL
+  workflow, both run in CI. The CI Claude Code CLI is now installed from a hash-pinned lockfile.
+
 ## [1.2.0] - 2026-12-09
 
 Changes driven by an audit of 34 real-world sessions since 1.1.0. The reviews themselves held up
