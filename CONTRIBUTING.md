@@ -20,7 +20,7 @@ Thanks for helping make the reviewer tougher. Security issues go through private
 tests/run-tests.sh                # must pass; CI runs it on Python 3.10-3.13
 pip install --require-hashes -r tests/requirements-fuzz.txt   # fuzz deps (lock: tests/requirements-fuzz.in)
 python3 tests/fuzz_auto_self_review.py                         # Hypothesis properties (CI runs both)
-python3 tests/fuzz_atheris.py -atheris_runs=150000             # Atheris, Python 3.12+
+python3 tests/fuzz_atheris.py -atheris_runs=150000             # Atheris: Linux x86_64, Python 3.12+ only
 ruff check hooks tests            # lint
 shellcheck evals/_fixture/*.sh evals/*/fixture.sh tests/*.sh
 uvx zizmor .                      # workflow + dependabot security audit (CI runs it too)
