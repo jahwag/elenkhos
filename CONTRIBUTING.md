@@ -11,14 +11,16 @@ Thanks for helping make the reviewer tougher. Security issues go through private
 | `skills/elenkhos/references/` | doctrine, discovery, protocol, sessions (loaded on demand) |
 | `agents/reviewer.md` | the `elenkhos:reviewer` subagent for self and session review |
 | `hooks/auto-self-review.py` | `gh pr create` gate (default on) and opt-in Stop gate |
-| `tests/` | auto self-review gate tests, plus Hypothesis fuzz tests (`fuzz_auto_self_review.py`) |
+| `tests/` | auto self-review gate tests, plus Hypothesis and Atheris fuzz tests (`fuzz_*.py`) |
 | `evals/` | `claude plugin eval` cases built on seeded-defect fixture repos |
 
 ## Before you open a PR
 
 ```bash
 tests/run-tests.sh                # must pass; CI runs it on Python 3.10-3.13
-pip install --require-hashes -r tests/requirements-fuzz.txt && python3 tests/fuzz_auto_self_review.py  # fuzz (CI runs it too)
+pip install --require-hashes -r tests/requirements-fuzz.txt   # fuzz deps (lock: tests/requirements-fuzz.in)
+python3 tests/fuzz_auto_self_review.py                         # Hypothesis properties (CI runs both)
+python3 tests/fuzz_atheris.py -atheris_runs=150000             # Atheris, Python 3.12+
 ruff check hooks tests            # lint
 shellcheck evals/_fixture/*.sh evals/*/fixture.sh tests/*.sh
 uvx zizmor .                      # workflow + dependabot security audit (CI runs it too)
