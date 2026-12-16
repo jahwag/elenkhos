@@ -2,6 +2,7 @@
 
 [![tests](https://github.com/jahwag/elenkhos/actions/workflows/tests.yml/badge.svg)](https://github.com/jahwag/elenkhos/actions/workflows/tests.yml)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/jahwag/elenkhos/badge)](https://scorecard.dev/viewer/?uri=github.com/jahwag/elenkhos)
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/18227/badge)](https://www.bestpractices.dev/projects/18227)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 > *ἔλεγχος*: Socrates' method of cross-examining a claim until it either breaks or holds.
