@@ -7,10 +7,12 @@ input at the parser and the entry point.
 Run: pip install --require-hashes -r tests/requirements-fuzz.txt && python3 tests/fuzz_auto_self_review.py
 """
 
+import atexit
 import importlib.util
 import io
 import json
 import os
+import shutil
 import sys
 import tempfile
 from contextlib import redirect_stdout
@@ -24,6 +26,7 @@ hook = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(hook)
 
 tmp = tempfile.mkdtemp(prefix="elenkhos-fuzz-")
+atexit.register(shutil.rmtree, tmp, ignore_errors=True)
 os.environ["CLAUDE_PLUGIN_DATA"] = os.path.join(tmp, "data")
 os.environ.pop("ELENKHOS_AUTO", None)
 
@@ -138,6 +141,19 @@ def scan_total(lines, sub_lines):
         hook.plan_gate(s, "fuzz")
 
 
+EDITED = os.path.join(tmp, "edited.jsonl")
+with open(EDITED, "w") as f:
+    f.write(
+        json.dumps(
+            {
+                "type": "assistant",
+                "message": {"content": [{"type": "tool_use", "name": "Edit", "input": {"file_path": "/repo/x.py"}}]},
+            }
+        )
+    )
+    f.write("\n" + json.dumps({"type": "assistant", "message": {"content": [{"type": "text", "text": "Done, ready."}]}}))
+
+
 @settings(SETTINGS, suppress_health_check=[HealthCheck.too_slow])
 @given(
     st.one_of(
@@ -149,21 +165,34 @@ def scan_total(lines, sub_lines):
                 "tool_input": st.fixed_dictionaries({"command": st.sampled_from(["gh pr create --fill", "ls"]) | json_value})
                 | json_value,
                 "session_id": st.text(max_size=10) | json_value,
-                "transcript_path": st.just(os.path.join(tmp, "missing.jsonl")) | json_value,
-            }
+                "transcript_path": st.sampled_from([EDITED, os.path.join(tmp, "missing.jsonl")]) | json_value,
+            },
+            optional={
+                "cwd": st.sampled_from([tmp, "/nonexistent", "a\0b"]) | json_value,
+                "last_assistant_message": st.sampled_from(["Done.", "elenkhos: trivial"]) | json_value,
+                "stop_hook_active": json_value,
+                "agent_type": json_value,
+            },
         ),
-    )
+    ),
+    st.sampled_from([None, "1", "0"]),
 )
-def main_total(payload):
-    """The hook entry point never raises on any JSON payload, and prints nothing or one JSON object."""
-    old = sys.stdin
+def main_total(payload, auto):
+    """The hook entry point never raises on any JSON payload (Stop opted in or not), and prints nothing
+    or one JSON object."""
+    old = sys.stdin, os.environ.get("ELENKHOS_AUTO")
     sys.stdin = io.StringIO(json.dumps(payload))
+    if auto is not None:
+        os.environ["ELENKHOS_AUTO"] = auto
     out = io.StringIO()
     try:
         with redirect_stdout(out):
             assert hook.main() == 0
     finally:
-        sys.stdin = old
+        sys.stdin = old[0]
+        os.environ.pop("ELENKHOS_AUTO", None)
+        if old[1] is not None:
+            os.environ["ELENKHOS_AUTO"] = old[1]
     if out.getvalue().strip():
         json.loads(out.getvalue())
 

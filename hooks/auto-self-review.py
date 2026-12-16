@@ -58,6 +58,11 @@ SCRIPT_WRITE_RE = re.compile(
 )
 
 
+def str_field(data: dict, key: str) -> str:
+    v = data.get(key)
+    return v if isinstance(v, str) else ""
+
+
 def disabled() -> bool:
     return os.environ.get("ELENKHOS_AUTO") == "0"
 
@@ -68,8 +73,8 @@ def opted_in(data: dict) -> bool:
         return True
     if disabled():
         return False
-    for base in (os.environ.get("CLAUDE_PROJECT_DIR"), data.get("cwd")):
-        if base and (Path(base) / ".claude" / "elenkhos-auto").exists():
+    for base in (os.environ.get("CLAUDE_PROJECT_DIR"), str_field(data, "cwd")):
+        if base and "\0" not in base and (Path(base) / ".claude" / "elenkhos-auto").exists():
             return True
     return False
 
@@ -224,7 +229,8 @@ def verdict_in(content, typed: str, agent_calls: set[str]) -> bool:
         if (
             isinstance(b, dict)
             and b.get("type") == "tool_result"
-            and str(b.get("tool_use_id")) in agent_calls
+            and isinstance(b.get("tool_use_id"), str)
+            and b["tool_use_id"] in agent_calls
             and VERDICT_RE.search(text_of(b.get("content")))
         ):
             return True
@@ -292,8 +298,8 @@ def scan(transcript_path: str) -> Scan:
                     texts.append(str(b.get("text", "")))
                 elif b.get("type") == "tool_use":
                     name, tin = str(b.get("name", "")), as_dict(b.get("input"))
-                    if name in ("Agent", "SendMessage") and b.get("id"):
-                        agent_calls.add(str(b["id"]))
+                    if name in ("Agent", "SendMessage") and isinstance(b.get("id"), str):
+                        agent_calls.add(b["id"])
                     if name == "Skill" and re.search(r"(^|:)elenkhos$", str(tin.get("skill", ""))):
                         s.last_review, s.edits = k, []
                     elif name == "Agent" and str(tin.get("subagent_type", "")) == REVIEWER:
@@ -414,11 +420,6 @@ def plan_gate(s: Scan, session: str) -> None:
         )
 
 
-def str_field(data: dict, key: str) -> str:
-    v = data.get(key)
-    return v if isinstance(v, str) else ""
-
-
 def command_of(data: dict) -> str:
     return str_field(as_dict(data.get("tool_input")), "command")
 
@@ -442,7 +443,7 @@ def main() -> int:
         if data.get("stop_hook_active") or not opted_in(data):
             return 0
         s = scan(transcript)
-        last_text = data.get("last_assistant_message") or s.last_text
+        last_text = str_field(data, "last_assistant_message") or s.last_text
         if not s.edits or TRIVIAL_RE.search(last_text or "") or not DONE_RE.search(last_text or ""):
             return 0
         last_key = s.edits[-1][0]
