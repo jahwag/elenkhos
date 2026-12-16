@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 python3 -I - <<'PY'
 import json, re, sys
-p = json.load(open(".claude-plugin/plugin.json"))["version"]
+p = json.load(open("plugin/.claude-plugin/plugin.json"))["version"]
 m = json.load(open(".claude-plugin/marketplace.json"))
 mp = [x["version"] for x in m["plugins"] if x["name"] == "elenkhos"][0]
 mm = m["metadata"]["version"]

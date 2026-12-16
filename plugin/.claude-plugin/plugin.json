@@ -1,7 +1,7 @@
 {
   "name": "elenkhos",
   "description": "Adversarial cross-examination reviewer (Socratic elenkhos). Grills you, another Claude session, or Claude itself on a change until every finding is settled by evidence: researches adjacent code, history, logs, data and incidents, never concedes to assertion, and gates fixes behind your approval. Ships auto self-review gates before `gh pr create`/`merge` and before leaving plan mode.",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "author": {
     "name": "jahwag",
     "url": "https://github.com/jahwag"
@@ -9,5 +9,10 @@
   "homepage": "https://github.com/jahwag/elenkhos",
   "repository": "https://github.com/jahwag/elenkhos",
   "license": "MIT",
-  "keywords": ["review", "code-review", "adversarial", "grilling", "socratic", "elenchus", "cross-examination", "self-review", "read-only"]
+  "keywords": ["review", "code-review", "adversarial", "grilling", "socratic", "elenchus", "cross-examination", "self-review", "read-only"],
+  "icon": "./.claude-plugin/icon.png",
+  "supportUrl": "https://github.com/jahwag/elenkhos/issues",
+  "network": {
+    "hosts": ["github.com", "api.github.com"]
+  }
 }

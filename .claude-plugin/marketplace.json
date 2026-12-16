@@ -6,14 +6,14 @@
   },
   "metadata": {
     "description": "elenkhos: adversarial cross-examination reviewer for Claude Code",
-    "version": "1.2.0"
+    "version": "1.2.1"
   },
   "plugins": [
     {
       "name": "elenkhos",
-      "source": "./",
+      "source": "./plugin",
       "description": "Adversarial cross-examination reviewer (Socratic elenkhos). Grills you, another Claude session, or Claude itself on a change until every finding is settled by evidence; never concedes to assertion; SHIP / DON'T SHIP verdict and a approval-gated fix loop.",
-      "version": "1.2.0",
+      "version": "1.2.1",
       "category": "developer-tools",
       "tags": ["review", "code-review", "adversarial", "grilling", "socratic", "self-review", "cross-examination", "read-only"]
     }

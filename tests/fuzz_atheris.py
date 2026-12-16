@@ -1,4 +1,4 @@
-"""Coverage-guided fuzzing of hooks/auto-self-review.py with Atheris (libFuzzer for Python).
+"""Coverage-guided fuzzing of plugin/hooks/auto-self-review.py with Atheris (libFuzzer for Python).
 
 Complements the Hypothesis properties in fuzz_auto_self_review.py: Atheris mutates raw bytes guided by
 coverage, so it reaches parser states no hand-written strategy thought of. Any uncaught exception is a
@@ -24,7 +24,7 @@ os.environ["CLAUDE_PLUGIN_DATA"] = os.path.join(tmp, "data")
 os.environ.pop("ELENKHOS_AUTO", None)
 TRANSCRIPT = os.path.join(tmp, "t.jsonl")
 
-spec = importlib.util.spec_from_file_location("auto_self_review", os.path.join(HERE, "..", "hooks", "auto-self-review.py"))
+spec = importlib.util.spec_from_file_location("auto_self_review", os.path.join(HERE, "..", "plugin", "hooks", "auto-self-review.py"))
 hook = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(hook)
 

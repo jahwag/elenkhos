@@ -1,4 +1,4 @@
-"""Property-based fuzz tests for hooks/auto-self-review.py (Hypothesis).
+"""Property-based fuzz tests for plugin/hooks/auto-self-review.py (Hypothesis).
 
 The gate parses arbitrary Bash commands and hook payloads. A crash there makes the hook exit non-zero,
 which Claude Code treats as a non-blocking error: the gate fails open. These properties throw generated
@@ -21,7 +21,7 @@ from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-spec = importlib.util.spec_from_file_location("auto_self_review", os.path.join(HERE, "..", "hooks", "auto-self-review.py"))
+spec = importlib.util.spec_from_file_location("auto_self_review", os.path.join(HERE, "..", "plugin", "hooks", "auto-self-review.py"))
 hook = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(hook)
 

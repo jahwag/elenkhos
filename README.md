@@ -120,7 +120,7 @@ second to verify.
 
 elenkhos discloses its network and system access up front:
 
-- **The plugin's own code reaches nothing.** The hook (`hooks/auto-self-review.py`) is a local, stdlib-only script. It reads the hook payload and the session transcript, writes small state files under the plugin data dir, and makes no network calls.
+- **The plugin's own code reaches nothing.** The hook (`plugin/hooks/auto-self-review.py`) is a local, stdlib-only script. It reads the hook payload and the session transcript, writes small state files under the plugin data dir, and makes no network calls.
 - **During a review, the agent reaches whatever the review needs, read-only.** That covers:
   - `WebFetch`/`WebSearch` for docs and prior art;
   - the CLIs your environment already documents, such as `gh`, `ssh`, DB clients, and log or cloud CLIs;
@@ -170,12 +170,14 @@ tests/run-tests.sh    # auto self-review gate tests (CI runs these)
 
 ## Evals
 
-`evals/` holds `claude plugin eval` cases built on a seeded-defect fixture repo. Several of its bugs
+`evals/` holds `claude plugin eval` cases built on a seeded-defect fixture repo. They sit outside
+`plugin/` so they don't ship with an install; link them in before a run. Several of its bugs
 are visible only from adjacent files: deploy replicas, a payments client docstring, an incident
 write-up, and the API docs.
 
 ```
-claude plugin eval . --scaffold --allow-tools Bash Write Edit Agent SendMessage --judge-model sonnet
+ln -sfn ../evals plugin/evals   # once per checkout; the link is gitignored
+claude plugin eval plugin --scaffold --allow-tools Bash Write Edit Agent SendMessage --judge-model sonnet
 ```
 
 On Ubuntu, the eval sandbox needs bubblewrap's AppArmor profile (see the Claude Code sandboxing docs).

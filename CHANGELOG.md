@@ -4,6 +4,16 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-16
+
+### Changed
+- **The plugin now lives in `plugin/`** (manifest, hooks, skill, agent, its own README and license).
+  The marketplace entry points there, so an install no longer copies tests, evals and CI tooling,
+  and the folder can be submitted to Anthropic's plugin directory. Nothing changes for users:
+  the name, commands and install lines are the same.
+- `plugin.json` declares the directory icon, a support link and the hosts the default flow reaches
+  (`github.com`, `api.github.com` through `gh`).
+
 ### Fixed
 - The auto self-review hook no longer crashes (and so fails open) on malformed input: a non-object
   hook payload or `tool_input`, non-string `command`, `session_id`, `transcript_path` (an integer

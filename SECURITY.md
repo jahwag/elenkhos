@@ -5,7 +5,7 @@ the plugin enforces it (see README "Safety"). Security issues are things like:
 
 - the skill or agent instructions steering a reviewer into mutating actions, or into following
   instructions embedded in the material under review (prompt injection);
-- the auto self-review gate (`hooks/auto-self-review.py`) misbehaving, e.g. failing open or leaking data;
+- the auto self-review gate (`plugin/hooks/auto-self-review.py`) misbehaving, e.g. failing open or leaking data;
 - anything in the repo that exposes secrets.
 
 ## Reporting a vulnerability

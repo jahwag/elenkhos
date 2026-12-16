@@ -1,4 +1,4 @@
-"""Tests for hooks/auto-self-review.py. Run: python3 -I tests/test_auto_self_review.py"""
+"""Tests for plugin/hooks/auto-self-review.py. Run: python3 -I tests/test_auto_self_review.py"""
 
 import json
 import os
@@ -7,7 +7,7 @@ import sys
 import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-HOOK = os.path.join(HERE, "..", "hooks", "auto-self-review.py")
+HOOK = os.path.join(HERE, "..", "plugin", "hooks", "auto-self-review.py")
 tmp = tempfile.mkdtemp(prefix="elenkhos-auto-test-")
 proj = os.path.join(tmp, "proj")
 os.makedirs(os.path.join(proj, ".claude"))

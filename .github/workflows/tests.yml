@@ -30,10 +30,10 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/ruff-action@278981a28ce3188b1e39527901f38254bf3aac89 # v4.1.0
         with:
-          args: check hooks tests
+          args: check plugin/hooks tests
       - uses: astral-sh/ruff-action@278981a28ce3188b1e39527901f38254bf3aac89 # v4.1.0
         with:
-          args: format --check hooks tests
+          args: format --check plugin/hooks tests
       - name: shellcheck
         run: shellcheck evals/_fixture/*.sh evals/*/fixture.sh tests/*.sh
       - name: versions agree (plugin.json, marketplace.json, CHANGELOG)
@@ -61,6 +61,7 @@ jobs:
       # Pinned by hash in .github/tools/claude-code/package-lock.json. Bump deliberately when validator rules change.
       - run: npm ci --prefix .github/tools/claude-code
       - run: .github/tools/claude-code/node_modules/.bin/claude plugin validate .
+      - run: .github/tools/claude-code/node_modules/.bin/claude plugin validate --strict plugin
   fuzz:
     runs-on: ubuntu-latest
     timeout-minutes: 10
