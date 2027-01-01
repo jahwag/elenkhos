@@ -64,7 +64,7 @@ Codex reports nested JavaScript tool calls individually. The hook tracks success
 patches and uses the Claude shell-write heuristics for Bash, including commits, merges and rebases.
 Scratch paths such as `/tmp/` are excluded. Bash reports no exit status, so a
 failed write can also start requiring review. Shell detection is best effort. Commands
-hidden inside scripts, tools outside Codex and external changes can escape detection.
+hidden inside scripts or wrappers such as `env -C`, tools outside Codex and external changes can escape detection.
 Use repository protections for enforcement across sessions.
 
 Set `ELENKHOS_AUTO=1` or create `.claude/elenkhos-auto` in the project for one

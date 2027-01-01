@@ -169,6 +169,8 @@ class Gate(unittest.TestCase):
             f'git push\ncd "{self.repo}"\ngh pr create',
             f'cd {self.repo} && url="$(gh pr create --fill)"',
             f"(cd {other} && git log -1); cd {self.repo}; gh pr create",
+            f'url="$(cd {self.repo} && gh pr create --fill)"',
+            f"url=`cd {self.repo} && gh pr create --fill`",
             "gh pr create --head main",
             'gh pr create --title "see --head other" --head="main"',
             "gh pr create -H owner:main",
@@ -179,9 +181,14 @@ class Gate(unittest.TestCase):
         for cmd in (
             f"cd {other} && gh pr create",
             f"(cd {other} && gh pr create)",
+            f'url="$(cd {other} && gh pr create --fill)"',
+            f"url=$(cd {other}; gh pr create --fill)",
+            "gh pr create --head main --head other",
             f'cd {other} && url="$(gh pr create --fill)"',
             f"cd {other}; (cd {self.repo} && git log -1); gh pr create",
             f"cd {other}; x=$(cd {self.repo} && pwd); gh pr create",
+            f"cd {other}; x=`cd {self.repo} && pwd`; gh pr create",
+            f"url=`cd {other} && gh pr create --fill`",
             "gh pr create --head other",
             "gh pr create -Hother",
             "gh pr create -dH other",
@@ -194,6 +201,10 @@ class Gate(unittest.TestCase):
         for cmd in (
             'cd "$REPO" && gh pr create',
             f"pushd {other} && gh pr create",
+            f"{{ cd {other} && gh pr create; }}",
+            f"for d in {other}; do cd $d && gh pr create; done",
+            f"if true; then cd {other}; gh pr create; fi",
+            f"! cd {other} || gh pr create",
             "cd; gh pr create",
             "cd - && gh pr create",
             'gh pr create --head "$BRANCH"',
@@ -201,6 +212,25 @@ class Gate(unittest.TestCase):
             "gh pr create --head --fill",
         ):
             self.assertIn("Could not tell which commit", self.pr(cmd) or "", cmd)
+
+    def test_option_like_revision_has_no_side_effect(self):
+        self.commit()
+        self.assertTrue(self.pr(f"gh pr create --head --output={self.base}/leak"))
+        self.assertEqual(list(self.base.glob("leak*")), [])
+
+    def test_refusal_counts_whatever_surrounds_it(self):
+        first = self.commit()
+        self.spawn()
+        self.verdict()
+        head = self.commit()
+        refused = f"{HANDBACK}DON'T SHIP {head}"
+        for message in (refused, f"Found a blocker.\n{refused}", f"`{refused}`", f"{refused}\nSee the file."):
+            self.spawn("elenkhos_review_2")
+            self.verdict(agent_path="/root/elenkhos_review_2")
+            self.assertIsNone(self.pr(), message)
+            self.verdict(message=message)
+            self.assertIn("has no SHIP", self.pr() or "", message)
+            self.assertIsNone(self.pr(f"gh pr merge --match-head-commit {first}"), message)
 
     def test_parallel_reviews(self):
         first = self.commit()
