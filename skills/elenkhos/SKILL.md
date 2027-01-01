@@ -126,6 +126,37 @@ the verdict"), apply the doctrine to it:
 - state what would;
 - give the verdict that follows.
 
+### Codex transport for §5 and §6
+
+In Codex, use `spawn_agent` with `fork_turns="none"` and a unique task name
+(e.g. `elenkhos_review_1`). Use `followup_task` to resume that reviewer for each
+answer round. Relay human questions with the available user input tool. Use the
+same investigation, checklist, approval and loop rules as below.
+
+For an independent review of **the current code** only, create a fresh round dir
+as in §0 and send exactly this brief, starting at its first character. Substitute
+absolute paths. The plugin root is two directories above the skill directory.
+Include the working tree and all commits against the base.
+
+```
+Elenkhos code review
+Round dir: <absolute round dir>
+Read and follow <plugin root>/agents/reviewer.md
+Target: whole branch vs origin/<default> in <absolute repo path>
+User messages (verbatim, in order):
+1. "<every relevant user message>"
+Depth: quick | normal | deep
+Skill dir: <absolute skill directory>
+```
+
+The reviewer ends its final turn with exactly `VERDICT → <round dir>/verdict.md | SHIP`
+or the corresponding negative verdict. Only this agent can clear the Codex PR gate.
+After any edit or commit, **spawn a fresh isolated review** with a new directory and
+task name, even for re-review. Recheck the fixes and tests as in §6. Finish commits
+before requesting final review. For plans and other targets, use the regular §5 brief
+with the instruction to read the installed `agents/reviewer.md`, omitting the code
+review header. An in-context verdict cannot unlock a Codex PR.
+
 ## 5. Reviewer subagent (mode 2 self review, and the default for other targets)
 
 You must not review your own work in your own head: your context is anchored on your rationale.

@@ -1,0 +1,10 @@
+{
+  "name": "elenkhos",
+  "description": "Independent adversarial review and a revision-aware pull request gate for Codex.",
+  "version": "1.2.0",
+  "author": {"name": "jahwag"},
+  "license": "MIT",
+  "repository": "https://github.com/jahwag/elenkhos",
+  "skills": "./skills/",
+  "hooks": "./hooks/codex.json"
+}

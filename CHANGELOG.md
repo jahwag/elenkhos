@@ -12,6 +12,9 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
   A malformed transcript line is now skipped instead of aborting the scan. Found by the new fuzz tests.
 
 ### Added
+- Native Codex hooks track session and subagent edits, require independent SHIP on
+  the current revision before opening or merging a PR, and optionally remind once
+  on completion. Review and trust all four hooks in `/hooks` after updating.
 - Fuzz tests for the hook, run in CI: Hypothesis properties (`tests/fuzz_auto_self_review.py`) and
   coverage-guided Atheris fuzzing (`tests/fuzz_atheris.py`). Also a CodeQL workflow. The CI Claude Code CLI is now installed from a hash-pinned lockfile.
 
