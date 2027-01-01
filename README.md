@@ -7,7 +7,7 @@
 
 > *ἔλεγχος*: Socrates' method of cross-examining a claim until it either breaks or holds.
 
-An adversarial reviewer for Claude Code. It investigates a change the way a very senior engineer would:
+An adversarial reviewer for Claude Code and Codex CLI. It investigates a change the way a very senior engineer would:
 - the diff, plus adjacent code;
 - git history of every removed line;
 - deploy topology, incidents, and read-only logs and data;
@@ -21,6 +21,43 @@ It is stack-agnostic: everything about your environment (hosts, DBs, log stores,
 discovered from your `CLAUDE.md`/`AGENTS.md`, skills, memory, repo docs and CI/IaC, never hardcoded.
 
 ## Install
+
+### Codex CLI
+
+Tested with Codex CLI 0.180.0 and Python 3.10+. Install from the marketplace:
+
+```sh
+codex plugin marketplace add jahwag/elenkhos
+codex plugin add elenkhos@elenkhos
+```
+
+To update, run `codex plugin marketplace upgrade elenkhos` and then
+`codex plugin add elenkhos@elenkhos` again. Start Codex and open `/hooks`.
+Inspect and trust all four Elenkhos hooks (PreToolUse, PostToolUse, SubagentStop
+and Stop). Review changed hooks again after updates. Codex skips untrusted hooks.
+Tracking starts when the hooks are active. Earlier sessions and edits are not scanned.
+
+Run `$elenkhos --self` after your last edit **and commit**, then answer the
+reviewer's questions. Use a separate command to open or merge the PR. After a
+tracked edit, `gh pr create|merge`, `glab mr create|merge` and `hub pull-request`
+require an exact SHIP from the isolated code reviewer for this session and revision.
+A pending round, a plan verdict, a self-assessment or `elenkhos: trivial` cannot
+unlock a PR. Any further edit, including by a subagent during review, requires
+a fresh review. Keep Codex transcript recording enabled so the hook can match
+the reviewer's task path to its thread. Session state lives under `PLUGIN_DATA`.
+
+Codex reports nested JavaScript tool calls individually. The hook tracks successful
+patches and uses the Claude shell-write heuristics for Bash, including commits.
+Scratch paths such as `/tmp/` are excluded. Bash can return only raw output, so a
+failed write can also require review. Shell detection is best effort. Commands
+hidden inside scripts, tools outside Codex and external changes can escape detection.
+Use repository protections for enforcement across sessions.
+
+Set `ELENKHOS_AUTO=1` or create `.claude/elenkhos-auto` in the project for one
+completion reminder per unapproved revision. `ELENKHOS_AUTO=0` disables all gates
+and tracking. ExitPlanMode applies only to Claude Code.
+
+### Claude Code
 
 ```
 /plugin marketplace add jahwag/elenkhos
@@ -36,7 +73,7 @@ claude plugin marketplace update elenkhos && claude plugin update elenkhos@elenk
 
 Requires `python3` (3.10+) on `PATH` for the hooks, and a recent Claude Code: self review uses `SendMessage` to resume subagents, and session review uses cross-session messaging (v2.1.224+).
 
-## Use
+## Use in Claude Code
 
 ```
 /elenkhos                         # grill me on the current branch vs the default branch

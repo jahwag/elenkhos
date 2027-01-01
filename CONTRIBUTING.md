@@ -10,6 +10,7 @@ Thanks for helping make the reviewer tougher. Security issues go through private
 | `skills/elenkhos/SKILL.md` | entry point: arguments, modes, protocol |
 | `skills/elenkhos/references/` | doctrine, discovery, protocol, sessions (loaded on demand) |
 | `agents/reviewer.md` | the `elenkhos:reviewer` subagent for self and session review |
+| `hooks/codex.py`, `hooks/codex.json` | Codex revision and independent reviewer gate |
 | `hooks/auto-self-review.py` | `gh pr create` gate (default on) and opt-in Stop gate |
 | `tests/` | auto self-review gate tests, plus Hypothesis and Atheris fuzz tests (`fuzz_*.py`) |
 | `evals/` | `claude plugin eval` cases built on seeded-defect fixture repos |
@@ -44,7 +45,7 @@ Evals cost API usage. On Ubuntu they need bubblewrap's AppArmor profile (see the
 
 - Conventional commits (`feat:`, `fix(skill):`, `docs:` ...).
 - User-visible changes go in `CHANGELOG.md` under *Unreleased*.
-- Releases bump `version` in `.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json`
+- Releases bump `version` in `.codex-plugin/plugin.json`, `.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json`
   together, then tag with `claude plugin tag`.
 
 ## Publishing checklist (maintainers)

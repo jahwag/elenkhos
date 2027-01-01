@@ -36,7 +36,7 @@ jobs:
           args: format --check hooks tests
       - name: shellcheck
         run: shellcheck evals/_fixture/*.sh evals/*/fixture.sh tests/*.sh
-      - name: versions agree (plugin.json, marketplace.json, CHANGELOG)
+      - name: versions agree (Claude and Codex plugin.json, marketplace.json, CHANGELOG)
         run: tests/check-versions.sh
   workflows:
     runs-on: ubuntu-latest

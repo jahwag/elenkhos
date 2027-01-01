@@ -1,0 +1,192 @@
+"""Codex 0.180 hook. Only a registered reviewer's SubagentStop can approve a revision."""
+
+import json
+import os
+import re
+import runpy
+import sqlite3
+import sys
+from contextlib import closing
+from pathlib import Path
+from types import SimpleNamespace
+
+# Share Claude's detectors without putting the working directory on sys.path under python -I.
+common = SimpleNamespace(**runpy.run_path(str(Path(__file__).with_name("auto-self-review.py"))))
+REVIEWER = Path(__file__).resolve().parents[1] / "agents/reviewer.md"
+BRIEF = re.compile(
+    r"Elenkhos code review\nRound dir: (/[^\n]*/elenkhos\.[a-zA-Z0-9]+)\n"
+    rf"Read and follow {re.escape(str(REVIEWER))}\nTarget: whole branch vs [^\n]+\n"
+)
+SPAWNS = {"spawn_agent", "collaborationspawn_agent", "collaboration.spawn_agent"}
+PATCH_PATH = re.compile(r"^\*\*\* (?:Add File|Update File|Delete File|Move to): (.+)$", re.M)
+PR_COMMAND = re.compile(
+    r"""(?:^|[\s;&|('"/])(?:(?:gh|glab)(?:\s+(?:-R|--repo)(?:=|\s+)\S+)?\s+(?:pr|mr)\s+(?:create|merge)|hub\s+pull-request)\b"""
+)
+REASON = (
+    "Elenkhos requires an independent SHIP on this revision. Run $elenkhos --self "
+    "with a fresh isolated code reviewer, answer its rounds and wait for SHIP. "
+    "After any edit or commit, start a new review. Run PR commands separately from writes."
+)
+
+
+def shell_write(cmd: str) -> bool:
+    # Claude ignores redirects on PR invocations. Check other commands in the same call too.
+    return bool(common.bash_write(PR_COMMAND.sub(" publish", cmd)))
+
+
+def written(data: dict) -> bool:
+    cmd = common.command_of(data)
+    result = data.get("tool_response")
+    if isinstance(result, dict) and (result.get("exit_code", 0) != 0 or result.get("success") is False):
+        return False
+    if data.get("tool_name") == "apply_patch":
+        if isinstance(result, str) and result.startswith("Exit code: ") and not result.startswith("Exit code: 0\n"):
+            return False
+        return any(not common.SKIP_PATH_RE.search(p) for p in PATCH_PATH.findall(cmd))
+    # 0.180 Bash returns raw output, even for a nonzero exit. Never interpret stdout as status.
+    return data.get("tool_name") == "Bash" and shell_write(cmd)
+
+
+def reviewer_matches(data: dict, review: dict) -> bool:
+    agent = common.str_field(data, "agent_id")
+    if not agent or agent == data["session_id"]:
+        return False
+    if review.get("agent_id"):
+        return agent == review["agent_id"]
+
+    # Multi-agent v2 returns a task path from spawn, but a thread UUID at stop.
+    # Only use the header of Codex's own child transcript, never its conversation.
+    path = common.str_field(data, "agent_transcript_path")
+    if not review.get("task_name") or not path:
+        return False
+    try:
+        with open(path, encoding="utf-8") as f:
+            entry = common.as_dict(json.loads(f.readline()))
+    except (OSError, ValueError):
+        return False
+    meta = common.as_dict(entry.get("payload"))
+    return (
+        entry.get("type") == "session_meta"
+        and meta.get("id") == agent
+        and meta.get("parent_thread_id") == data["session_id"]
+        and meta.get("agent_path") == review["task_name"]
+    )
+
+
+def register(data: dict, state: dict) -> None:
+    args = common.as_dict(data.get("tool_input"))
+    call = common.str_field(data, "tool_use_id")
+    if data.get("agent_id") or not call or args.get("fork_turns") != "none":
+        return
+    match = BRIEF.match(common.str_field(args, "message"))
+    if not match:
+        return
+    directory = match[1]
+    if data["hook_event_name"] == "PreToolUse":
+        # Capture the revision before dispatch. An intervening write clears this registration.
+        state["approved"] = False
+        state["review"] = {"call": call, "directory": directory, "revision": state["revision"]}
+    elif data["hook_event_name"] == "PostToolUse":
+        review = state.get("review", {})
+        if review.get("call") != call or review.get("directory") != directory:
+            return
+        response = data.get("tool_response")
+        if isinstance(response, str):
+            try:
+                response = json.loads(response)
+            except ValueError:
+                return
+        result = common.as_dict(response)
+        task = common.str_field(args, "task_name")
+        if task and result.get("task_name") == f"/root/{task}":
+            review["task_name"] = result["task_name"]
+        elif common.str_field(result, "agent_id"):
+            review["agent_id"] = result["agent_id"]
+
+
+def update(data: dict, state: dict, pr: bool) -> str | None:
+    event = data.get("hook_event_name")
+    revision = state["revision"]
+    if pr:
+        # PostToolUse would be too late for a write and publish in the same shell call.
+        if (revision and not state.get("approved")) or shell_write(common.command_of(data)):
+            return "deny"
+    elif event == "SubagentStop":
+        review = state.get("review", {})
+        if review.get("revision") == revision and reviewer_matches(data, review):
+            message = common.str_field(data, "last_assistant_message").strip()
+            if message.startswith("VERDICT"):
+                state["approved"] = message == f"VERDICT → {review['directory']}/verdict.md | SHIP"
+                del state["review"]
+    elif event == "Stop":
+        message = common.str_field(data, "last_assistant_message")
+        if (
+            revision
+            and not state.get("approved")
+            and state.get("reminded") != revision
+            and not data.get("stop_hook_active")
+            and not data.get("agent_id")
+            and common.opted_in(data)
+            and common.DONE_RE.search(message)
+            and not common.TRIVIAL_RE.search(message)
+        ):
+            state["reminded"] = revision
+            return "remind"
+    elif common.str_field(data, "tool_name") in SPAWNS:
+        register(data, state)
+    elif event == "PostToolUse" and written(data):
+        state.clear()
+        state["revision"] = revision + 1
+    return None
+
+
+def handle(data: dict, pr: bool) -> str | None:
+    session = common.str_field(data, "session_id")
+    base = os.environ.get("PLUGIN_DATA") or os.environ.get("CLAUDE_PLUGIN_DATA")
+    if not session or not base:
+        raise ValueError("Missing Codex session_id or PLUGIN_DATA")
+    Path(base).mkdir(parents=True, exist_ok=True)
+    # Serialize read-modify-write across the parent and all children sharing this session.
+    with closing(sqlite3.connect(Path(base) / "codex.db")) as db, db:
+        db.execute("BEGIN IMMEDIATE")
+        db.execute("CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, state TEXT NOT NULL)")
+        row = db.execute("SELECT state FROM sessions WHERE id = ?", (session,)).fetchone()
+        state = json.loads(row[0]) if row else {"revision": 0}
+        if not isinstance(state, dict) or type(state.get("revision")) is not int:
+            raise ValueError("Invalid Elenkhos session state")
+        action = update(data, state, pr)
+        encoded = json.dumps(state)
+        if not row or encoded != row[0]:
+            db.execute("INSERT OR REPLACE INTO sessions VALUES (?, ?)", (session, encoded))
+        return action
+
+
+def main() -> None:
+    if common.disabled():
+        return
+    try:
+        data = common.as_dict(json.load(sys.stdin))
+    except ValueError:
+        return
+    pr = False
+    if data.get("hook_event_name") == "PreToolUse" and data.get("tool_name") == "Bash":
+        pr = bool(PR_COMMAND.search(common.HEREDOC_RE.sub(r"<<H\3", common.command_of(data))))
+        if not pr:
+            return
+    try:
+        action = handle(data, pr)
+    except (OSError, ValueError, sqlite3.Error) as exc:
+        error = f"Elenkhos could not read or record review state: {exc}"
+        if pr:
+            common.deny(error)
+        else:
+            print(json.dumps({"systemMessage": error}))
+        return
+    if action == "deny":
+        common.deny(REASON)
+    elif action == "remind":
+        print(json.dumps({"decision": "block", "reason": REASON}))
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,200 @@
+"""Codex hook subprocess tests using 0.180.0 wire shapes, including code-mode nested calls."""
+
+import json
+import os
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+HOOK = ROOT / "hooks/codex.py"
+DIRECTORY = "/tmp/elenkhos.ABC12345"
+SHIP = f"VERDICT → {DIRECTORY}/verdict.md | SHIP"
+BRIEF = (
+    f"Elenkhos code review\nRound dir: {DIRECTORY}\nRead and follow {ROOT}/agents/reviewer.md\n"
+    "Target: whole branch vs origin/main in /repo\nUser messages (verbatim, in order):\n1. Implement it"
+)
+
+
+class Gate(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.base = Path(tmp.name)
+        self.env = dict(os.environ, PLUGIN_DATA=tmp.name)
+        self.env.pop("ELENKHOS_AUTO", None)
+        self.env.pop("CLAUDE_PROJECT_DIR", None)
+        self.transcript = self.base / "agent.jsonl"
+        self.header = {"id": "child", "parent_thread_id": "session", "agent_path": "/root/reviewer"}
+        self.write_header()
+
+    def write_header(self):
+        self.transcript.write_text(json.dumps({"type": "session_meta", "payload": self.header}) + "\n")
+
+    def event(self, event, **fields):
+        data = {"hook_event_name": event, "cwd": str(self.base), "session_id": "session", **fields}
+        r = subprocess.run(
+            [sys.executable, "-I", str(HOOK)], input=json.dumps(data), text=True, capture_output=True, env=self.env, check=True
+        )
+        self.assertEqual(r.stderr, "")
+        return json.loads(r.stdout) if r.stdout else None
+
+    def pr(self, cmd="gh pr create --fill", **fields):
+        result = self.event("PreToolUse", tool_name="Bash", tool_input={"command": cmd}, **fields)
+        if result is None:
+            return False
+        out = result["hookSpecificOutput"]
+        self.assertEqual(out["permissionDecision"], "deny")
+        self.assertIn("$elenkhos --self", out["permissionDecisionReason"])
+        return True
+
+    def edit(self, cmd="echo x > src", tool="Bash", **fields):
+        self.assertIsNone(self.event("PostToolUse", tool_name=tool, tool_input={"command": cmd}, **fields))
+
+    def spawn(self, phase=None, brief=BRIEF, fork="none", **fields):
+        for event in [phase] if phase else ["PreToolUse", "PostToolUse"]:
+            self.assertIsNone(
+                self.event(
+                    event,
+                    tool_name="collaborationspawn_agent",
+                    tool_use_id="spawn1",
+                    tool_input={"task_name": "reviewer", "message": brief, "fork_turns": fork},
+                    tool_response='{"task_name":"/root/reviewer"}' if event == "PostToolUse" else None,
+                    **fields,
+                )
+            )
+
+    def verdict(self, message=SHIP, agent="child"):
+        self.assertIsNone(
+            self.event(
+                "SubagentStop", agent_id=agent, agent_transcript_path=str(self.transcript), last_assistant_message=message
+            )
+        )
+
+    def test_read_only_scratch_and_failed(self):
+        for cmd in ("git diff", "cat src", "echo x >/tmp/foo", "tee /tmp/out", f"echo ok > {DIRECTORY}/round-1.md"):
+            self.edit(cmd)
+        self.edit("*** Add File: /tmp/scratch", "apply_patch")
+        self.edit("*** Delete File: src", "apply_patch", tool_response="Exit code: 1\nOutput:\nfailed")
+        self.edit("git commit", tool_response={"exit_code": 1})
+        self.assertFalse(self.pr())
+        self.assertTrue(self.pr("git commit -am fix && gh pr create"))
+        self.assertTrue(self.pr("echo change > src; gh pr merge"))
+        self.edit()
+        self.assertTrue(self.pr("/usr/bin/gh -R project/repo pr create"))
+        self.assertFalse(self.pr("cat <<'EOF'\ngh pr create\nEOF"))
+
+    def test_edits_and_pr_commands(self):
+        for cmd, tool in [
+            ("*** Begin Patch\n*** Update File: /tmp/foo\n*** Move to: src\n*** End Patch", "apply_patch"),
+            ("sed -i s/a/b/ src", "Bash"),
+            ("git commit -m done", "Bash"),
+            ("echo x > file", "Bash"),
+        ]:
+            with self.subTest(cmd=cmd):
+                self.edit(cmd, tool, agent_id="other", tool_response="")
+                for pr in ("gh pr create", "gh pr merge", "glab mr create", "glab mr merge", "hub pull-request"):
+                    self.assertTrue(self.pr(pr, last_assistant_message="elenkhos: trivial"))
+                self.assertFalse(self.pr(session_id="other"))
+                self.spawn()
+                self.verdict()
+                self.assertFalse(self.pr("gh pr merge 12"))
+
+    def test_pending_and_non_ship(self):
+        self.edit()
+        for result in ("BLOCKED", "DON'T SHIP", "FIX THEN RE-REVIEW", "SHIP with fixes"):
+            self.spawn()
+            self.assertTrue(self.pr())
+            self.verdict(SHIP.replace("SHIP", result))
+            self.assertTrue(self.pr())
+        self.spawn()
+        self.verdict("ROUND 1 → /tmp/questions")
+        self.assertTrue(self.pr())
+        self.verdict()
+        self.assertFalse(self.pr())
+        self.spawn()
+        self.assertTrue(self.pr())
+
+    def test_only_exact_independent_code_verdict(self):
+        self.edit()
+        self.spawn(brief=BRIEF.replace("whole branch", "plan"))
+        self.verdict()
+        self.assertTrue(self.pr())
+        self.spawn(fork="all")
+        self.verdict()
+        self.assertTrue(self.pr())
+        self.spawn(agent_id="other")
+        self.verdict()
+        self.assertTrue(self.pr())
+        self.spawn()
+        self.event("Stop", last_assistant_message=SHIP)
+        self.edit("cat verdict.md", tool_response=SHIP)
+        self.verdict(agent="other")
+        self.verdict(agent="session")
+        self.verdict("quoted: " + SHIP)
+        self.assertTrue(self.pr())
+        self.verdict(SHIP.replace(DIRECTORY, "/tmp/elenkhos.Other"))
+        self.assertTrue(self.pr())
+        self.spawn()
+        self.header["agent_path"] = "/root/other"
+        self.write_header()
+        self.verdict()
+        self.assertTrue(self.pr())
+        self.transcript.write_text("invalid")
+        self.verdict()
+        self.assertTrue(self.pr())
+
+    def test_stale_during_dispatch_during_round_and_after_ship(self):
+        self.edit()
+        self.spawn("PreToolUse")
+        self.edit()
+        self.spawn("PostToolUse")
+        self.verdict()
+        self.assertTrue(self.pr())
+        self.spawn()
+        self.edit(agent_id="teammate")
+        self.verdict()
+        self.assertTrue(self.pr())
+        self.spawn()
+        self.verdict()
+        self.assertFalse(self.pr())
+        self.edit("git commit -am final")
+        self.verdict()
+        self.assertTrue(self.pr())
+
+    def test_concurrent_edits(self):
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            list(pool.map(self.edit, ["echo edit > file"] * 8))
+        with sqlite3.connect(self.base / "codex.db") as db:
+            state = json.loads(db.execute("SELECT state FROM sessions").fetchone()[0])
+        db.close()
+        self.assertEqual(state["revision"], 8)
+
+    def test_completion_and_disable(self):
+        def stop(**fields):
+            return self.event("Stop", last_assistant_message="All done", **fields)
+
+        self.edit()
+        self.assertIsNone(stop())
+        self.env["ELENKHOS_AUTO"] = "1"
+        self.assertIsNone(stop(stop_hook_active=True))
+        self.assertIsNone(stop(agent_id="child"))
+        self.assertEqual(stop()["decision"], "block")
+        self.assertIsNone(stop())
+        self.edit()
+        self.assertEqual(stop()["decision"], "block")
+        self.spawn()
+        self.verdict()
+        self.assertIsNone(stop())
+        self.edit()
+        self.env["ELENKHOS_AUTO"] = "0"
+        self.assertIsNone(stop())
+        self.assertFalse(self.pr())
+
+
+if __name__ == "__main__":
+    unittest.main()
