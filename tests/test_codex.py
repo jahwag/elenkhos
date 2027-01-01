@@ -99,6 +99,8 @@ class Gate(unittest.TestCase):
     def test_shell_syntax(self):
         self.edit()
         for cmd in (
+            "gh -Rowner/repo pr create --fill",
+            'gh -R"$repo" pr merge --squash',
             'url="$(gh pr create --fill)"',
             'url="$(gh pr create --title "$(git log -1 --format=%s)")"',
             "url=`gh pr create --fill`",
@@ -172,6 +174,20 @@ class Gate(unittest.TestCase):
             self.spawn()
             self.verdict()
             self.assertFalse(self.pr())
+            self.edit(cmd)
+            self.assertTrue(self.pr(), cmd)
+
+    def test_git_inspection(self):
+        for cmd in ("git apply --check /tmp/p", "git apply --stat file", "git commit --dry-run", "git clean -nd --dry-run"):
+            self.edit(cmd)
+            self.assertFalse(self.pr(), cmd)
+        for cmd in (
+            "git apply --check --apply /tmp/p",
+            "git apply --stat file && git commit -m x",
+            "git commit --dry-run >src",
+        ):
+            self.spawn()
+            self.verdict()
             self.edit(cmd)
             self.assertTrue(self.pr(), cmd)
 

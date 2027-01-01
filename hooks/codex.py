@@ -21,7 +21,7 @@ BRIEF = re.compile(
 SPAWNS = {"spawn_agent", "collaborationspawn_agent", "collaboration.spawn_agent"}
 PATCH_PATH = re.compile(r"^\*\*\* (?:Add File|Update File|Delete File|Move to): (.+)$", re.M)
 PR_COMMAND = re.compile(
-    r"""(?:^|[\s;&|('"/])(?:(?:gh|glab)(?:\s+(?:-R|--repo)(?:=|\s+)\S+)?\s+(?:pr|mr)\s+(?:create|merge)|hub\s+pull-request)\b"""
+    r"""(?:^|[\s;&|('"/])(?:(?:gh|glab)(?:\s+(?:-R\s*|--repo(?:=|\s+))\S+)?\s+(?:pr|mr)\s+(?:create|merge)|hub\s+pull-request)\b"""
 )
 REASON = (
     "Elenkhos requires an independent SHIP on this revision. Run $elenkhos --self "
@@ -35,7 +35,7 @@ SHELL_STRING = re.compile(SHELL + r"""\s+-\w*c\s+(['"])(.*?)\1""", re.S)
 SHELL_DOC = re.compile(SHELL + r"[^;&|\n]*$")
 GIT_EDIT = re.compile(
     r"\bgit\s+(?:(?:-c\s+\S+|--\S+|-C\s+(?P<repo>\S+))\s+)*"
-    r"(?:commit|am|apply|cherry-pick|revert|rm|mv|merge|rebase|pull|reset|restore|checkout|switch|clean"
+    r"(?P<verb>commit|am|apply|cherry-pick|revert|rm|mv|merge|rebase|pull|reset|restore|checkout|switch|clean"
     r"|stash(?:\s+(?:push|pop|apply|save|branch))?(?!\s+(?:list|show)\b))(?=$|[\s;&|)])"
 )
 
@@ -94,12 +94,22 @@ def shell_write(cmd: str) -> bool:
     # Git changes its repo even if the input patch, message or output lives under /tmp.
     sh = common.shell_only(cmd)
     for match in GIT_EDIT.finditer(sh):
+        end = common.SEP_RE.search(sh, match.end())
+        args = sh[match.end() : end.start() if end else None].split()
+        options = set(args[: args.index("--")] if "--" in args else args)
+        if match["verb"] == "apply":
+            if options & {"--check", "--stat", "--numstat", "--summary"} and "--apply" not in options:
+                continue
+        elif "--dry-run" in options or (match["verb"] in {"rm", "mv", "clean"} and "-n" in options):
+            continue
         repo = match["repo"]
         if repo:
             if not common.SKIP_PATH_RE.search(repo.rstrip("/") + "/"):
                 return True
         elif common.bash_write(sh[: match.start()] + "git commit"):
             return True
+    # Git was checked above. Keep the shared detector from counting Git dry runs.
+    cmd = GIT_EDIT.sub("git status", cmd)
     # Claude ignores redirects on PR invocations. Check other commands in the same call too.
     return bool(common.bash_write(PR_COMMAND.sub(" publish", cmd))) or file_command(cmd)
 
