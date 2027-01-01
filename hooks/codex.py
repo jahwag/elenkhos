@@ -20,8 +20,9 @@ BRIEF = re.compile(
 )
 SPAWNS = {"spawn_agent", "collaborationspawn_agent", "collaboration.spawn_agent"}
 PATCH_PATH = re.compile(r"^\*\*\* (?:Add File|Update File|Delete File|Move to): (.+)$", re.M)
+REPO_FLAG = r"(?:\s+(?:-R\s*|--repo(?:=|\s+))\S+)?"
 PR_COMMAND = re.compile(
-    r"""(?:^|[\s;&|('"/])(?:(?:gh|glab)(?:\s+(?:-R\s*|--repo(?:=|\s+))\S+)?\s+(?:pr|mr)\s+(?:create|merge)|hub\s+pull-request)\b"""
+    rf"""(?:^|[\s;&|('"/])(?:(?:gh|glab){REPO_FLAG}\s+(?:pr|mr){REPO_FLAG}\s+(?:create|merge)|hub\s+pull-request)\b"""
 )
 REASON = (
     "Elenkhos requires an independent SHIP on this revision. Run $elenkhos --self "

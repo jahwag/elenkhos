@@ -100,6 +100,10 @@ class Gate(unittest.TestCase):
         self.edit()
         for cmd in (
             "gh -Rowner/repo pr create --fill",
+            "gh pr -Rowner/repo create --fill",
+            "gh pr --repo owner/repo merge 25",
+            "gh pr -R owner/repo merge",
+            "gh pr --repo=owner/repo create",
             'gh -R"$repo" pr merge --squash',
             'url="$(gh pr create --fill)"',
             'url="$(gh pr create --title "$(git log -1 --format=%s)")"',
