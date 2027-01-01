@@ -33,7 +33,11 @@ REASON = (
 SHELL = r"\b(?:ba|da|z|k)?sh\b"
 SHELL_STRING = re.compile(SHELL + r"""\s+-\w*c\s+(['"])(.*?)\1""", re.S)
 SHELL_DOC = re.compile(SHELL + r"[^;&|\n]*$")
-GIT_EDIT = re.compile(r"\bgit\s+(?:(?:-c\s+\S+|--\S+|-C\s+(?P<repo>\S+))\s+)*(?:commit|am|apply|cherry-pick|revert|rm|mv)\b")
+GIT_EDIT = re.compile(
+    r"\bgit\s+(?:(?:-c\s+\S+|--\S+|-C\s+(?P<repo>\S+))\s+)*"
+    r"(?:commit|am|apply|cherry-pick|revert|rm|mv|merge|rebase|pull|reset|restore|checkout|switch|clean"
+    r"|stash(?:\s+(?:push|pop|apply|save|branch))?(?!\s+(?:list|show)\b))(?=$|[\s;&|)])"
+)
 
 
 def shell_source(cmd: str) -> str:
@@ -178,7 +182,9 @@ def update(data: dict, state: dict, pr: bool, write: bool) -> str | None:
         if pending:
             return "waiting"
         # PostToolUse would be too late for a write and publish in the same shell call.
-        if (revision and not state.get("approved")) or state.get("patches") or write:
+        # A pristine session has no approval field. Explicit code review starts
+        # gating even when the branch was written before this session began.
+        if not state.get("approved", revision == 0) or state.get("patches") or write:
             return "deny"
     elif event == "SubagentStop":
         review = state.get("review", {})

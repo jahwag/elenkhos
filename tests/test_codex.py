@@ -152,6 +152,29 @@ class Gate(unittest.TestCase):
             self.edit(cmd)
             self.assertTrue(self.pr(), cmd)
 
+    def test_explicit_review_without_prior_edits(self):
+        self.assertFalse(self.pr())
+        self.spawn("PreToolUse")
+        self.assertTrue(self.pr())
+        self.spawn("PostToolUse")
+        self.assertTrue(self.pr())
+        self.verdict(SHIP.replace("SHIP", "BLOCKED"))
+        self.assertTrue(self.pr())
+        self.spawn()
+        self.verdict()
+        self.assertFalse(self.pr())
+
+    def test_branch_changes(self):
+        for cmd in ("git merge-base origin/main HEAD", "git branch --show-current", "git stash list", "git log -1"):
+            self.edit(cmd)
+            self.assertFalse(self.pr(), cmd)
+        for cmd in ("git merge origin/main", "git rebase origin/main", "git pull --ff-only", "git reset --hard HEAD~1"):
+            self.spawn()
+            self.verdict()
+            self.assertFalse(self.pr())
+            self.edit(cmd)
+            self.assertTrue(self.pr(), cmd)
+
     def test_patch_dispatch(self):
         def patch(phase, path="src", **fields):
             self.assertIsNone(

@@ -39,7 +39,7 @@ Tracking starts when the hooks are active. Earlier sessions and edits are not sc
 
 Run `$elenkhos --self` after your last edit **and commit**, then answer the
 reviewer's questions. Use a separate command to open or merge the PR. After a
-tracked edit, `gh pr create|merge`, `glab mr create|merge` and `hub pull-request`
+tracked edit or an explicit code review request, `gh pr create|merge`, `glab mr create|merge` and `hub pull-request`
 require an exact SHIP from the isolated code reviewer for this session and revision.
 A pending round, a plan verdict, a self-assessment or `elenkhos: trivial` cannot
 unlock a PR. Any further edit, including by a subagent during review, requires
@@ -50,7 +50,7 @@ Keep Codex transcript recording enabled so the hook can match
 the reviewer's task path to its thread. Session state lives under `PLUGIN_DATA`.
 
 Codex reports nested JavaScript tool calls individually. The hook tracks successful
-patches and uses the Claude shell-write heuristics for Bash, including commits.
+patches and uses the Claude shell-write heuristics for Bash, including commits, merges and rebases.
 Scratch paths such as `/tmp/` are excluded. Bash can return only raw output, so a
 failed write can also require review. Codex can skip the completion event for a
 failed patch. A new review clears that pending attempt. Shell detection is best effort. Commands
