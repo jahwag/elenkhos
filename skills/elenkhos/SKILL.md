@@ -128,8 +128,9 @@ the verdict"), apply the doctrine to it:
 
 ### Codex transport for §5 and §6
 
-In Codex, use `spawn_agent` with `fork_turns="none"` and a unique task name
-(e.g. `elenkhos_review_1`). Use `followup_task` to resume that reviewer for each
+In Codex, use `spawn_agent` with `fork_turns="none"` and a unique task name:
+`elenkhos_review_<n>` for a code review, `elenkhos_other_<n>` for any other target.
+The hook can't read the encrypted brief, so it recognizes a code reviewer by that name. Use `followup_task` to resume that reviewer for each
 answer round. Relay human questions with the available user input tool. Use the
 same investigation, checklist, approval and loop rules as below.
 
@@ -149,8 +150,13 @@ Depth: quick | normal | deep
 Skill dir: <absolute skill directory>
 ```
 
-The reviewer ends its final turn with exactly `VERDICT → <round dir>/verdict.md | SHIP`
-or the corresponding negative verdict. Only this agent can clear the Codex PR gate.
+The reviewer ends its final turn with exactly
+`VERDICT → <round dir>/verdict.md | SHIP <full commit SHA>` or the corresponding
+negative verdict. Only this agent can clear the Codex PR gate, and only for that commit.
+If it leaves the SHA out, ask for the complete line with `followup_task`. Edits in other
+worktrees don't affect the approval, but a commit made after the reviewer was spawned
+can't be approved by it. Open the PR from the worktree that has the commit, or with
+`--head <branch>`. Merge with `gh pr merge <n> --match-head-commit <full SHA>`.
 After any edit or commit, **spawn a fresh isolated review** with a new directory and
 task name, even for re-review. Recheck the fixes and tests as in §6. Finish commits
 before requesting final review. For plans and other targets, use the regular §5 brief

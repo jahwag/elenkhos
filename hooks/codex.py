@@ -1,4 +1,4 @@
-"""Codex 0.180 hook. Only a registered reviewer's SubagentStop can approve a revision."""
+"""Codex 0.180 hook. A PR can only publish a commit that an isolated reviewer's final line SHIPs."""
 
 import json
 import os
@@ -6,28 +6,44 @@ import re
 import runpy
 import shlex
 import sqlite3
+import subprocess
 import sys
+import time
 from contextlib import closing
 from pathlib import Path
 from types import SimpleNamespace
 
 # Share Claude's detectors without putting the working directory on sys.path under python -I.
 common = SimpleNamespace(**runpy.run_path(str(Path(__file__).with_name("auto-self-review.py"))))
-REVIEWER = Path(__file__).resolve().parents[1] / "agents/reviewer.md"
-BRIEF = re.compile(
-    r"Elenkhos code review\nRound dir: (/[^\n]*/elenkhos\.[a-zA-Z0-9]+)\n"
-    rf"Read and follow {re.escape(str(REVIEWER))}\nTarget: whole branch vs [^\n]+\n"
-)
+# Codex encrypts the spawn message before hooks see it. The task name and fork mode stay readable.
+REVIEW_TASK = re.compile(r"elenkhos_review(?:_\w+)?")
+SHA = r"([0-9a-f]{40}|[0-9a-f]{64})"
+SHIP = re.compile(r"VERDICT → /\S*/elenkhos\.[A-Za-z0-9]+/verdict\.md \| SHIP " + SHA)
+# Approval needs the exact line. A refusal counts whatever surrounds it.
+REFUSAL = re.compile(rf"VERDICT\s*(?:→|->|:).*?(?:FIX THEN RE-REVIEW|DON['’]T SHIP|BLOCKED)\b(?:.*?\b{SHA}\b)?")
+# reviewers: task -> [edit count, time] at spawn. approved: commit -> when its review started.
+DEFAULTS = {"revision": 0, "reviewed": 0, "reminded": 0, "reviewers": {}, "approved": {}, "rejected": ""}
 SPAWNS = {"spawn_agent", "collaborationspawn_agent", "collaboration.spawn_agent"}
 PATCH_PATH = re.compile(r"^\*\*\* (?:Add File|Update File|Delete File|Move to): (.+)$", re.M)
 REPO_FLAG = r"(?:\s+(?:-R\s*|--repo(?:=|\s+))\S+)?"
 PR_COMMAND = re.compile(
-    rf"""(?:^|[\s;&|('"/])(?:(?:gh|glab){REPO_FLAG}\s+(?:pr|mr){REPO_FLAG}\s+(?:create|merge)|hub\s+pull-request)\b"""
+    rf"""(?:^|[\s;&|('"/])(?:(?P<tool>gh|glab){REPO_FLAG}\s+(?:pr|mr){REPO_FLAG}\s+(?P<verb>create|merge)"""
+    r"|hub\s+pull-request)\b"
 )
+# What names the published commit. Short flags can be combined with boolean ones (`-dH branch`).
+REV_FLAG = {
+    ("gh", "create"): r"--head[=\s]\s*|-[defw]*H[=\s]?\s*",
+    ("gh", "merge"): r"--match-head-commit[=\s]\s*",
+    ("glab", "create"): r"--source-branch[=\s]\s*|-[fwy]*s[=\s]?\s*",
+    ("glab", "merge"): r"--sha[=\s]\s*",
+    (None, None): r"--head[=\s]\s*|-h[=\s]?\s*",
+}
+CHDIR = re.compile(r"(?<![\w./-])(?:cd|pushd|popd)(?![\w./-])")
 REASON = (
-    "Elenkhos requires an independent SHIP on this revision. Run $elenkhos --self "
-    "with a fresh isolated code reviewer, answer its rounds and wait for SHIP. "
-    "After any edit or commit, start a new review. Run PR commands separately from writes."
+    "Elenkhos requires an independent SHIP on the exact commit this publishes. Commit your work, "
+    "run $elenkhos --self with a fresh isolated code reviewer, answer its rounds and wait for SHIP. "
+    "A new commit needs a new review. Run PR commands separately from writes. Create the PR from the worktree "
+    "that has the commit, or with --head <branch>. Merge with --match-head-commit <full SHA> (glab: --sha)."
 )
 
 
@@ -78,12 +94,13 @@ def file_command(cmd: str) -> bool:
 
 
 def shell_commands(cmd: str):
-    yield cmd
+    """Each command to inspect, with the shell text before it."""
+    yield "", cmd
     # Double quotes allow command substitution. Look at the command before the
     # first closing parenthesis even when a nested substitution computes a flag.
     executable = re.sub(r"'[^']*'", "''", common.HEREDOC_RE.sub(r"<<H\3", cmd))
     for match in re.finditer(r"(?:\$\(|`)([^)`]+)", executable):
-        yield match[1]
+        yield executable[: match.start()] + "(", match[1]
 
 
 # A scratch log is not the target of an earlier redirect or in-place edit.
@@ -115,105 +132,140 @@ def shell_write(cmd: str) -> bool:
     return bool(common.bash_write(PR_COMMAND.sub(" publish", cmd))) or file_command(cmd)
 
 
-def written(data: dict, write: bool) -> bool:
+def flatten(cmd: str) -> str:
+    """One line of shell words. Prose in quotes is blanked, quoted plain words keep their value."""
+
+    def word(m: re.Match) -> str:
+        return (m[1] or "") + (m[2][1:-1] if re.fullmatch(r"[\w./:@+-]+", m[2][1:-1]) else "''")
+
+    return common.QUOTED_RE.sub(word, common.HEREDOC_RE.sub(r"<<H\3", cmd)).replace("\n", ";")
+
+
+def resolve(where: str, rev: str) -> tuple[str, int]:
+    """The full SHA and commit time, or an empty SHA when Git can't tell."""
+    if rev.startswith("-"):
+        return "", 0
+    cmd = ["git", "-C", where, "rev-list", "-1", "--timestamp", rev + "^{commit}", "--"]
+    try:
+        out = subprocess.run(cmd, capture_output=True, text=True, timeout=5).stdout.split()
+    except (OSError, ValueError, subprocess.SubprocessError):
+        out = []
+    return (out[1], int(out[0])) if len(out) == 2 else ("", 0)
+
+
+def published(source: str, cwd: str) -> list[tuple[str, str, int]]:
+    """The directory, commit and commit time behind each PR command."""
+    out = []
+    for before, cmd in shell_commands(source):
+        flat = flatten(cmd)
+        for match in PR_COMMAND.finditer(flat):
+            # A `cd` in a closed subshell or substitution does not move this command.
+            path, outer = re.sub(r"`[^`]*`", "", flatten(before) + flat[: match.start()]).replace("`", "("), ""
+            while path != outer:
+                path, outer = re.sub(r"\([^()]*\)", "", path), path
+            followed = [os.path.expanduser(cd[2]) for cd in common.CD_RE.finditer(path)]
+            where = os.path.join(cwd, *followed)
+            end = common.SEP_RE.search(flat, match.end())
+            args = flat[match.end() : end.start() if end else None]
+            revs = re.findall(rf"(?:^|\s)(?:{REV_FLAG[match['tool'], match['verb']]})([^\s)]+)", args)
+            if len(CHDIR.findall(path)) > len(followed) or (match["verb"] == "merge" and not revs):
+                # Local HEAD says nothing about the PR being merged. The flag makes the host check it.
+                out.append((where, "", 0))
+            else:
+                # gh accepts owner:branch for a fork.
+                out.append((where, *resolve(where, revs[-1].split(":")[-1] if revs else "HEAD")))
+    return out
+
+
+def patched(data: dict) -> bool:
     result = data.get("tool_response")
-    if isinstance(result, dict) and (result.get("exit_code", 0) != 0 or result.get("success") is False):
-        return False
-    if data.get("tool_name") == "apply_patch":
-        if isinstance(result, str) and result.startswith("Exit code: ") and not result.startswith("Exit code: 0\n"):
-            return False
-    # 0.180 Bash returns raw output, even for a nonzero exit. Never interpret stdout as status.
-    return write
+    if isinstance(result, dict):
+        return result.get("exit_code", 0) == 0 and result.get("success") is not False
+    return not (isinstance(result, str) and result.startswith("Exit code: ") and not result.startswith("Exit code: 0\n"))
 
 
-def reviewer_matches(data: dict, review: dict) -> bool:
+def reviewer_task(data: dict, state: dict) -> tuple[str, bool]:
+    """The registered task behind this agent, and whether it opened the reviewer instructions."""
     agent = common.str_field(data, "agent_id")
     if not agent or agent == data["session_id"]:
-        return False
-    if review.get("agent_id"):
-        return agent == review["agent_id"]
-
-    # Multi-agent v2 returns a task path from spawn, but a thread UUID at stop.
-    # Only use the header of Codex's own child transcript, never its conversation.
-    path = common.str_field(data, "agent_transcript_path")
-    if not review.get("task_name") or not path:
-        return False
+        return "", False
+    # Spawn returns a task path and stop a thread UUID. Codex's own child transcript links them.
+    # Tool calls in it are readable even though the brief is not.
     try:
-        with open(path, encoding="utf-8") as f:
+        with open(common.str_field(data, "agent_transcript_path"), encoding="utf-8", errors="replace") as f:
             entry = common.as_dict(json.loads(f.readline()))
+            meta = common.as_dict(entry.get("payload"))
+            task = common.str_field(meta, "agent_path")
+            if (
+                entry.get("type") != "session_meta"
+                or meta.get("id") != agent
+                or meta.get("parent_thread_id") != data["session_id"]
+                or task not in state["reviewers"]
+            ):
+                return "", False
+            for line in f:
+                if "agents/reviewer.md" in line:
+                    payload = common.as_dict(common.as_dict(json.loads(line)).get("payload"))
+                    if payload.get("type") in {"custom_tool_call", "function_call"}:
+                        return task, True
+            return task, False
     except (OSError, ValueError):
-        return False
-    meta = common.as_dict(entry.get("payload"))
-    return (
-        entry.get("type") == "session_meta"
-        and meta.get("id") == agent
-        and meta.get("parent_thread_id") == data["session_id"]
-        and meta.get("agent_path") == review["task_name"]
-    )
+        return "", False
 
 
-def register(data: dict, state: dict) -> None:
-    args = common.as_dict(data.get("tool_input"))
-    call = common.str_field(data, "tool_use_id")
-    if data.get("agent_id") or not call or args.get("fork_turns") != "none":
+def record_verdict(data: dict, state: dict) -> None:
+    message = common.str_field(data, "last_assistant_message").strip()
+    if "VERDICT" not in message:
         return
-    match = BRIEF.match(common.str_field(args, "message"))
-    if not match:
+    task, instructed = reviewer_task(data, state)
+    if not task:
         return
-    directory = match[1]
-    if data["hook_event_name"] == "PreToolUse":
-        # Capture the revision before dispatch. An intervening write clears this registration.
-        state["approved"] = False
-        state["review"] = {"call": call, "directory": directory, "revision": state["revision"]}
-    elif data["hook_event_name"] == "PostToolUse":
-        review = state.get("review", {})
-        if review.get("call") != call or review.get("directory") != directory:
-            return
-        response = data.get("tool_response")
-        if isinstance(response, str):
-            try:
-                response = json.loads(response)
-            except ValueError:
-                return
-        result = common.as_dict(response)
-        task = common.str_field(args, "task_name")
-        if task and result.get("task_name") == f"/root/{task}":
-            review["task_name"] = result["task_name"]
-        elif common.str_field(result, "agent_id"):
-            review["agent_id"] = result["agent_id"]
+    ship = SHIP.fullmatch(message)
+    refusal = REFUSAL.search(message)
+    if refusal:
+        # Without a commit it could be about any of them.
+        state["approved"] = {c: t for c, t in state["approved"].items() if refusal[1] and c != refusal[1]}
+    elif not ship:
+        state["rejected"] = (
+            f"{task} did not end with exactly `VERDICT → <round dir>/verdict.md | SHIP <full commit SHA>`. "
+            "Ask it for that line alone."
+        )
+    elif not instructed:
+        state["rejected"] = f"{task} never opened agents/reviewer.md. Spawn a reviewer with the full brief."
+    else:
+        revision, started = state["reviewers"][task]
+        state["rejected"] = ""
+        state["approved"][ship[1]] = started
+        state["reviewed"] = max(state["reviewed"], revision)
 
 
-def update(data: dict, state: dict, pr: bool, write: bool) -> str | None:
+def update(data: dict, state: dict, commits: list[tuple[str, str, int]], write: bool) -> str | None:
+    """Record the event. Returns why to deny a PR command or send a reminder."""
     event = data.get("hook_event_name")
+    tool = common.str_field(data, "tool_name")
     revision = state["revision"]
-    call = [common.str_field(data, "agent_id"), common.str_field(data, "tool_use_id")]
-    queue = "patches" if data.get("tool_name") == "apply_patch" else "pending"
-    pending = state.get(queue, [])
-    if pr:
-        if pending:
-            return "waiting"
-        # PostToolUse would be too late for a write and publish in the same shell call.
-        # A pristine session has no approval field. Explicit code review starts
-        # gating even when the branch was written before this session began.
-        if not state.get("approved", revision == 0) or state.get("patches") or write:
-            return "deny"
+    if commits:
+        if write:
+            # The commit checked here would not be the one that gets published.
+            return REASON
+        # A pristine session isn't gated. An explicit code review starts gating even when
+        # the branch was written before this session began.
+        if not revision and not state["reviewers"]:
+            return None
+        for where, commit, committed in commits:
+            if not commit:
+                return f"Could not tell which commit this publishes from {where}. {REASON}"
+            if commit not in state["approved"]:
+                return " ".join(filter(None, [f"{commit[:12]} in {where} has no SHIP.", state["rejected"], REASON]))
+            if committed > state["approved"][commit]:
+                return f"{commit[:12]} in {where} was committed after its review started. {REASON}"
     elif event == "SubagentStop":
-        review = state.get("review", {})
-        if review.get("revision") == revision and reviewer_matches(data, review):
-            message = common.str_field(data, "last_assistant_message").strip()
-            if message.startswith("VERDICT"):
-                state["approved"] = message == f"VERDICT → {review['directory']}/verdict.md | SHIP"
-                if state["approved"]:
-                    # Verification failures have no post event. Only a fresh reviewer
-                    # can clear these reservations. A later successful post still invalidates.
-                    state.pop("patches", None)
-                del state["review"]
+        record_verdict(data, state)
     elif event == "Stop":
         message = common.str_field(data, "last_assistant_message")
         if (
-            revision
-            and not state.get("approved")
-            and state.get("reminded") != revision
+            revision > state["reviewed"]
+            and state["reminded"] != revision
             and not data.get("stop_hook_active")
             and not data.get("agent_id")
             and common.opted_in(data)
@@ -221,26 +273,21 @@ def update(data: dict, state: dict, pr: bool, write: bool) -> str | None:
             and not common.TRIVIAL_RE.search(message)
         ):
             state["reminded"] = revision
-            return "remind"
-    elif common.str_field(data, "tool_name") in SPAWNS:
-        register(data, state)
-    elif event == "PreToolUse" and write:
-        # A child can commit and keep running before the parent's next command.
-        if queue == "patches":
-            state.pop("review", None)
-        if call not in pending:
-            state[queue] = [*pending, call]
-    elif event == "PostToolUse":
-        if call in pending:
-            pending.remove(call)
-        if written(data, write):
-            state.pop("review", None)
-            state["approved"] = False
-            state["revision"] = revision + 1
+            return REASON
+    elif tool in SPAWNS:
+        args = common.as_dict(data.get("tool_input"))
+        task = common.str_field(args, "task_name")
+        isolated = args.get("fork_turns") == "none" and not data.get("agent_id")
+        if event == "PreToolUse" and isolated and REVIEW_TASK.fullmatch(task):
+            state["reviewers"][f"/root/{task}"] = [revision, time.time()]
+            state["rejected"] = ""
+    elif write and (event == "PreToolUse" if tool == "Bash" else event == "PostToolUse" and patched(data)):
+        # Bash counts from the start. It reports no exit status, and a child can commit and keep running.
+        state["revision"] = revision + 1
     return None
 
 
-def handle(data: dict, pr: bool, write: bool) -> str | None:
+def handle(data: dict, commits: list[tuple[str, str, int]], write: bool) -> str | None:
     session = common.str_field(data, "session_id")
     base = os.environ.get("PLUGIN_DATA") or os.environ.get("CLAUDE_PLUGIN_DATA")
     if not session or not base:
@@ -251,10 +298,12 @@ def handle(data: dict, pr: bool, write: bool) -> str | None:
         db.execute("BEGIN IMMEDIATE")
         db.execute("CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, state TEXT NOT NULL)")
         row = db.execute("SELECT state FROM sessions WHERE id = ?", (session,)).fetchone()
-        state = json.loads(row[0]) if row else {"revision": 0}
-        if not isinstance(state, dict) or type(state.get("revision")) is not int:
+        stored = json.loads(row[0]) if row else {"revision": 0}
+        if not isinstance(stored, dict) or type(stored.get("revision")) is not int:
             raise ValueError("Invalid Elenkhos session state")
-        action = update(data, state, pr, write)
+        # Fields from an older hook version have other types or names. They never carry an approval over.
+        state = {k: stored[k] if type(stored.get(k)) is type(v) else v for k, v in DEFAULTS.items()}
+        action = update(data, state, commits, write)
         encoded = json.dumps(state)
         if not row or encoded != row[0]:
             db.execute("INSERT OR REPLACE INTO sessions VALUES (?, ?)", (session, encoded))
@@ -268,31 +317,34 @@ def main() -> None:
         data = common.as_dict(json.load(sys.stdin))
     except ValueError:
         return
-    pr = write = False
+    commits = []
+    write = False
     if data.get("tool_name") == "Bash":
-        for cmd in shell_commands(shell_source(common.command_of(data))):
-            if data.get("hook_event_name") == "PreToolUse" and PR_COMMAND.search(common.shell_only(cmd)):
-                pr = True
+        if data.get("hook_event_name") != "PreToolUse":
+            return
+        source = shell_source(common.command_of(data))
+        for _, cmd in shell_commands(source):
             write = write or shell_write(cmd)
-        if not pr and not write:
+            if not commits and PR_COMMAND.search(common.shell_only(cmd)):
+                cwd = common.str_field(data, "cwd")
+                commits = published(source, cwd) or [(cwd, "", 0)]
+        if not commits and not write:
             return
     elif data.get("tool_name") == "apply_patch":
         write = any(not common.SKIP_PATH_RE.search(p) for p in PATCH_PATH.findall(common.command_of(data)))
     try:
-        action = handle(data, pr, write)
+        action = handle(data, commits, write)
     except (OSError, ValueError, sqlite3.Error) as exc:
         error = f"Elenkhos could not read or record review state: {exc}"
-        if pr:
+        if commits:
             common.deny(error)
         else:
             print(json.dumps({"systemMessage": error}))
         return
-    if action == "waiting":
-        common.deny("Wait for pending shell writes to finish before review. " + REASON)
-    elif action == "deny":
-        common.deny(REASON)
-    elif action == "remind":
-        print(json.dumps({"decision": "block", "reason": REASON}))
+    if action and commits:
+        common.deny(action)
+    elif action:
+        print(json.dumps({"decision": "block", "reason": action}))
 
 
 if __name__ == "__main__":

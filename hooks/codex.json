@@ -5,7 +5,7 @@
       "hooks": [{"type": "command", "command": "python3 -I \"${PLUGIN_ROOT}/hooks/codex.py\"", "timeout": 10}]
     }],
     "PostToolUse": [{
-      "matcher": "^(Bash|apply_patch|.*spawn_agent)$",
+      "matcher": "^apply_patch$",
       "hooks": [{"type": "command", "command": "python3 -I \"${PLUGIN_ROOT}/hooks/codex.py\"", "timeout": 10}]
     }],
     "SubagentStop": [{
