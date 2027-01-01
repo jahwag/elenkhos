@@ -43,7 +43,10 @@ tracked edit, `gh pr create|merge`, `glab mr create|merge` and `hub pull-request
 require an exact SHIP from the isolated code reviewer for this session and revision.
 A pending round, a plan verdict, a self-assessment or `elenkhos: trivial` cannot
 unlock a PR. Any further edit, including by a subagent during review, requires
-a fresh review. Keep Codex transcript recording enabled so the hook can match
+a fresh review. Wait for pending shell writes to return before publishing. If Codex
+never delivers the completion event for an interrupted write, the gate stays closed
+in that session. Run a fresh review in a new session in that case.
+Keep Codex transcript recording enabled so the hook can match
 the reviewer's task path to its thread. Session state lives under `PLUGIN_DATA`.
 
 Codex reports nested JavaScript tool calls individually. The hook tracks successful

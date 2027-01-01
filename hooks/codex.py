@@ -4,6 +4,7 @@ import json
 import os
 import re
 import runpy
+import shlex
 import sqlite3
 import sys
 from contextlib import closing
@@ -29,12 +30,63 @@ REASON = (
 )
 
 
+SHELL = r"\b(?:ba|da|z|k)?sh\b"
+SHELL_STRING = re.compile(SHELL + r"""\s+-\w*c\s+(['"])(.*?)\1""", re.S)
+SHELL_DOC = re.compile(SHELL + r"[^;&|\n]*$")
+COMMIT = re.compile(r"\bgit\s+(?:(?:-c\s+\S+|--\S+|-C\s+(?P<repo>\S+))\s+)*commit\b")
+
+
+def shell_source(cmd: str) -> str:
+    """Expose shell -c and shell heredocs before stripping quoted data and other heredocs."""
+    cmd = cmd.replace("\\\n", "")
+    cmd = SHELL_STRING.sub(r"(\2)", cmd)
+
+    def heredoc(m: re.Match) -> str:
+        if SHELL_DOC.search(cmd, 0, m.start()):
+            return "\n" + m.group(0).split("\n", 1)[1]
+        return m.group(0)
+
+    return common.HEREDOC_RE.sub(heredoc, cmd)
+
+
+def file_command(cmd: str) -> bool:
+    """Common file operations outside the redirect, script and git heuristics."""
+    scratch = False
+    variables = common.scratch_vars(cmd)
+    for part in common.SEP_RE.split(common.HEREDOC_RE.sub(r"<<H\3", cmd)):
+        if not re.match(r"\s*(?:cd|cp|mv|rm|touch)\s", part):
+            continue
+        try:
+            tool, *args = shlex.split(part)
+        except ValueError:
+            continue
+        paths = [arg for arg in args if not arg.startswith("-")]
+        if tool == "cd":
+            scratch = bool(paths and common.SKIP_PATH_RE.search(paths[-1].rstrip("/") + "/"))
+            continue
+        for path in paths[-1:] if tool == "cp" else paths:
+            if any(re.match(r"\$\{?" + name + r"\b", path) for name in variables):
+                continue
+            if not common.SKIP_PATH_RE.search(path) and (not scratch or path.startswith("/")):
+                return True
+    return False
+
+
 def shell_write(cmd: str) -> bool:
+    # A commit changes its repo even if its message or redirected output lives under /tmp.
+    sh = common.shell_only(cmd)
+    for match in COMMIT.finditer(sh):
+        repo = match["repo"]
+        if repo:
+            if not common.SKIP_PATH_RE.search(repo.rstrip("/") + "/"):
+                return True
+        elif common.bash_write(sh[: match.start()] + "git commit"):
+            return True
     # Claude ignores redirects on PR invocations. Check other commands in the same call too.
-    return bool(common.bash_write(PR_COMMAND.sub(" publish", cmd)))
+    return bool(common.bash_write(PR_COMMAND.sub(" publish", cmd))) or file_command(cmd)
 
 
-def written(data: dict) -> bool:
+def written(data: dict, write: bool) -> bool:
     cmd = common.command_of(data)
     result = data.get("tool_response")
     if isinstance(result, dict) and (result.get("exit_code", 0) != 0 or result.get("success") is False):
@@ -44,7 +96,7 @@ def written(data: dict) -> bool:
             return False
         return any(not common.SKIP_PATH_RE.search(p) for p in PATCH_PATH.findall(cmd))
     # 0.180 Bash returns raw output, even for a nonzero exit. Never interpret stdout as status.
-    return data.get("tool_name") == "Bash" and shell_write(cmd)
+    return write
 
 
 def reviewer_matches(data: dict, review: dict) -> bool:
@@ -104,12 +156,16 @@ def register(data: dict, state: dict) -> None:
             review["agent_id"] = result["agent_id"]
 
 
-def update(data: dict, state: dict, pr: bool) -> str | None:
+def update(data: dict, state: dict, pr: bool, write: bool) -> str | None:
     event = data.get("hook_event_name")
     revision = state["revision"]
+    call = [common.str_field(data, "agent_id"), common.str_field(data, "tool_use_id")]
+    pending = state.get("pending", [])
     if pr:
+        if pending:
+            return "waiting"
         # PostToolUse would be too late for a write and publish in the same shell call.
-        if (revision and not state.get("approved")) or shell_write(common.command_of(data)):
+        if (revision and not state.get("approved")) or write:
             return "deny"
     elif event == "SubagentStop":
         review = state.get("review", {})
@@ -134,13 +190,21 @@ def update(data: dict, state: dict, pr: bool) -> str | None:
             return "remind"
     elif common.str_field(data, "tool_name") in SPAWNS:
         register(data, state)
-    elif event == "PostToolUse" and written(data):
-        state.clear()
-        state["revision"] = revision + 1
+    elif event == "PreToolUse" and write:
+        # A child can commit and keep running before the parent's next command.
+        if call not in pending:
+            state["pending"] = [*pending, call]
+    elif event == "PostToolUse":
+        if call in pending:
+            pending.remove(call)
+        if written(data, write):
+            state.pop("review", None)
+            state["approved"] = False
+            state["revision"] = revision + 1
     return None
 
 
-def handle(data: dict, pr: bool) -> str | None:
+def handle(data: dict, pr: bool, write: bool) -> str | None:
     session = common.str_field(data, "session_id")
     base = os.environ.get("PLUGIN_DATA") or os.environ.get("CLAUDE_PLUGIN_DATA")
     if not session or not base:
@@ -154,7 +218,7 @@ def handle(data: dict, pr: bool) -> str | None:
         state = json.loads(row[0]) if row else {"revision": 0}
         if not isinstance(state, dict) or type(state.get("revision")) is not int:
             raise ValueError("Invalid Elenkhos session state")
-        action = update(data, state, pr)
+        action = update(data, state, pr, write)
         encoded = json.dumps(state)
         if not row or encoded != row[0]:
             db.execute("INSERT OR REPLACE INTO sessions VALUES (?, ?)", (session, encoded))
@@ -168,13 +232,18 @@ def main() -> None:
         data = common.as_dict(json.load(sys.stdin))
     except ValueError:
         return
-    pr = False
-    if data.get("hook_event_name") == "PreToolUse" and data.get("tool_name") == "Bash":
-        pr = bool(PR_COMMAND.search(common.HEREDOC_RE.sub(r"<<H\3", common.command_of(data))))
-        if not pr:
+    pr = write = False
+    if data.get("tool_name") == "Bash":
+        cmd = shell_source(common.command_of(data))
+        pr = data.get("hook_event_name") == "PreToolUse" and bool(
+            PR_COMMAND.search(common.shell_only(cmd))
+            or any(PR_COMMAND.search(m[1]) for m in re.finditer(r"\$\(([^()]+)\)", cmd))
+        )
+        write = shell_write(cmd)
+        if not pr and not write:
             return
     try:
-        action = handle(data, pr)
+        action = handle(data, pr, write)
     except (OSError, ValueError, sqlite3.Error) as exc:
         error = f"Elenkhos could not read or record review state: {exc}"
         if pr:
@@ -182,7 +251,9 @@ def main() -> None:
         else:
             print(json.dumps({"systemMessage": error}))
         return
-    if action == "deny":
+    if action == "waiting":
+        common.deny("Wait for pending shell writes to finish before review. " + REASON)
+    elif action == "deny":
         common.deny(REASON)
     elif action == "remind":
         print(json.dumps({"decision": "block", "reason": REASON}))

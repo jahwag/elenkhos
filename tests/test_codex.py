@@ -76,7 +76,15 @@ class Gate(unittest.TestCase):
         )
 
     def test_read_only_scratch_and_failed(self):
-        for cmd in ("git diff", "cat src", "echo x >/tmp/foo", "tee /tmp/out", f"echo ok > {DIRECTORY}/round-1.md"):
+        for cmd in (
+            "git diff",
+            "cat src",
+            "cp src /tmp/example",
+            "rm /tmp/example",
+            "echo x >/tmp/foo",
+            "tee /tmp/out",
+            f"echo ok > {DIRECTORY}/round-1.md",
+        ):
             self.edit(cmd)
         self.edit("*** Add File: /tmp/scratch", "apply_patch")
         self.edit("*** Delete File: src", "apply_patch", tool_response="Exit code: 1\nOutput:\nfailed")
@@ -87,6 +95,63 @@ class Gate(unittest.TestCase):
         self.edit()
         self.assertTrue(self.pr("/usr/bin/gh -R project/repo pr create"))
         self.assertFalse(self.pr("cat <<'EOF'\ngh pr create\nEOF"))
+
+    def test_shell_syntax(self):
+        self.edit()
+        for cmd in (
+            'url="$(gh pr create --fill)"',
+            "gh pr \\\ncreate",
+            "bash <<'EOF'\ngh pr merge 25\nEOF",
+            "sh -c 'gh pr create'",
+        ):
+            self.assertTrue(self.pr(cmd), cmd)
+        for cmd in ('git commit -m "fix: gate gh pr create"', "rg 'gh pr create'", "cat <<EOF\ngh pr merge\nEOF"):
+            self.assertFalse(self.pr(cmd), cmd)
+
+    def test_file_commands(self):
+        for cmd in ("cp /tmp/out src", "mv src dest", "rm src", "touch new"):
+            self.edit(cmd)
+            self.assertTrue(self.pr(), cmd)
+            self.spawn()
+            self.verdict()
+
+    def test_commit_targets(self):
+        self.edit("git -C /tmp/fixture commit -m x")
+        self.edit("cd /tmp/foo && git commit -m x")
+        self.assertFalse(self.pr())
+        for cmd in ("git commit -F /tmp/msg", "git commit -m fix > /tmp/log", "git -c commit.gpgsign=false commit -m fix"):
+            self.spawn()
+            self.verdict()
+            self.assertFalse(self.pr())
+            self.edit(cmd)
+            self.assertTrue(self.pr(), cmd)
+
+    def test_writes_in_flight(self):
+        cmd = "git commit -am change && sleep 5"
+
+        def start(agent):
+            self.assertIsNone(
+                self.event("PreToolUse", tool_name="Bash", tool_input={"command": cmd}, agent_id=agent, tool_use_id="c")
+            )
+
+        start("first")
+        self.assertTrue(self.pr())
+        self.edit(cmd, agent_id="first", tool_use_id="c")
+        self.spawn()
+        self.verdict()
+        self.assertFalse(self.pr())
+        start("second")
+        start("third")
+        self.assertTrue(self.pr())
+        self.edit(cmd, agent_id="second", tool_use_id="c")
+        self.spawn()
+        self.verdict()
+        self.assertTrue(self.pr())
+        self.edit(cmd, agent_id="third", tool_use_id="c")
+        self.assertTrue(self.pr())
+        self.spawn()
+        self.verdict()
+        self.assertFalse(self.pr())
 
     def test_edits_and_pr_commands(self):
         for cmd, tool in [
