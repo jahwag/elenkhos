@@ -100,13 +100,30 @@ class Gate(unittest.TestCase):
         self.edit()
         for cmd in (
             'url="$(gh pr create --fill)"',
+            'url="$(gh pr create --title "$(git log -1 --format=%s)")"',
+            "url=`gh pr create --fill`",
             "gh pr \\\ncreate",
             "bash <<'EOF'\ngh pr merge 25\nEOF",
             "sh -c 'gh pr create'",
         ):
             self.assertTrue(self.pr(cmd), cmd)
-        for cmd in ('git commit -m "fix: gate gh pr create"', "rg 'gh pr create'", "cat <<EOF\ngh pr merge\nEOF"):
+        for cmd in (
+            'git commit -m "fix: gate gh pr create"',
+            "rg 'gh pr create'",
+            "rg '$(gh pr create)'",
+            "cat <<EOF\ngh pr merge\nEOF",
+        ):
             self.assertFalse(self.pr(cmd), cmd)
+
+    def test_scratch_logs_do_not_hide_repository_edits(self):
+        for cmd in ("echo a >/tmp/log 2>/tmp/errors", "sed -i s/a/b/ /tmp/src 2>/tmp/errors"):
+            self.edit(cmd)
+            self.assertFalse(self.pr(), cmd)
+        for cmd in ("sed -i s/a/b/ src 2>/tmp/errors", "echo a >src 2>/tmp/errors", 'echo a >>src 2>> "/tmp/errors"'):
+            self.edit(cmd)
+            self.assertTrue(self.pr(), cmd)
+            self.spawn()
+            self.verdict()
 
     def test_file_commands(self):
         for cmd in ("cp /tmp/out src", "mv src dest", "rm src", "touch new"):

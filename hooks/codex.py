@@ -72,7 +72,21 @@ def file_command(cmd: str) -> bool:
     return False
 
 
+def publishes(cmd: str) -> bool:
+    if PR_COMMAND.search(common.shell_only(cmd)):
+        return True
+    # Double quotes allow command substitution. Look at the command before the
+    # first closing parenthesis even when a nested substitution computes a flag.
+    executable = re.sub(r"'[^']*'", "''", cmd)
+    return any(PR_COMMAND.search(m[1]) for m in re.finditer(r"(?:\$\(|`)([^)`]+)", executable))
+
+
+# A scratch log is not the target of an earlier redirect or in-place edit.
+SCRATCH_LOG = re.compile(r""">>?\s*(?:"/tmp/[^"]*"|'/tmp/[^']*'|/tmp/[^\s;&|<>]+)""")
+
+
 def shell_write(cmd: str) -> bool:
+    cmd = SCRATCH_LOG.sub(">/dev/null", cmd)
     # A commit changes its repo even if its message or redirected output lives under /tmp.
     sh = common.shell_only(cmd)
     for match in COMMIT.finditer(sh):
@@ -235,10 +249,7 @@ def main() -> None:
     pr = write = False
     if data.get("tool_name") == "Bash":
         cmd = shell_source(common.command_of(data))
-        pr = data.get("hook_event_name") == "PreToolUse" and bool(
-            PR_COMMAND.search(common.shell_only(cmd))
-            or any(PR_COMMAND.search(m[1]) for m in re.finditer(r"\$\(([^()]+)\)", cmd))
-        )
+        pr = data.get("hook_event_name") == "PreToolUse" and publishes(cmd)
         write = shell_write(cmd)
         if not pr and not write:
             return
