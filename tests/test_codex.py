@@ -134,14 +134,60 @@ class Gate(unittest.TestCase):
 
     def test_commit_targets(self):
         self.edit("git -C /tmp/fixture commit -m x")
+        self.edit("git -C /tmp/fixture apply /tmp/fix.patch")
+        self.edit("echo '$(git commit -am fix)'")
         self.edit("cd /tmp/foo && git commit -m x")
         self.assertFalse(self.pr())
-        for cmd in ("git commit -F /tmp/msg", "git commit -m fix > /tmp/log", "git -c commit.gpgsign=false commit -m fix"):
+        for cmd in (
+            "git am /tmp/fix.patch",
+            "git apply /tmp/fix.patch",
+            'output="$(git commit -am fix)"',
+            "git commit -F /tmp/msg",
+            "git commit -m fix > /tmp/log",
+            "git -c commit.gpgsign=false commit -m fix",
+        ):
             self.spawn()
             self.verdict()
             self.assertFalse(self.pr())
             self.edit(cmd)
             self.assertTrue(self.pr(), cmd)
+
+    def test_patch_dispatch(self):
+        def patch(phase, path="src", **fields):
+            self.assertIsNone(
+                self.event(
+                    phase,
+                    tool_name="apply_patch",
+                    tool_use_id="patch",
+                    agent_id="other",
+                    tool_input={"command": f"*** Update File: {path}"},
+                    **fields,
+                )
+            )
+
+        patch("PreToolUse", "/tmp/file")
+        self.assertFalse(self.pr())
+        patch("PreToolUse")
+        self.assertTrue(self.pr())
+        patch("PostToolUse", tool_response="Exit code: 1\nOutput:\nfailed")
+        self.assertFalse(self.pr())
+        self.edit()
+        self.spawn()
+        self.verdict()
+        patch("PreToolUse")
+        self.assertTrue(self.pr())
+        patch("PostToolUse", tool_response="Exit code: 0\nOutput:\nSuccess")
+        self.assertTrue(self.pr())
+        self.spawn()
+        patch("PreToolUse")
+        self.verdict()
+        self.assertTrue(self.pr())
+        # 0.180.0 sends no PostToolUse for verification failures. A new review can recover.
+        self.spawn()
+        self.verdict()
+        self.assertFalse(self.pr())
+        patch("PostToolUse", tool_response="Exit code: 0\nOutput:\nSuccess")
+        self.assertTrue(self.pr())
 
     def test_writes_in_flight(self):
         cmd = "git commit -am change && sleep 5"

@@ -52,7 +52,8 @@ the reviewer's task path to its thread. Session state lives under `PLUGIN_DATA`.
 Codex reports nested JavaScript tool calls individually. The hook tracks successful
 patches and uses the Claude shell-write heuristics for Bash, including commits.
 Scratch paths such as `/tmp/` are excluded. Bash can return only raw output, so a
-failed write can also require review. Shell detection is best effort. Commands
+failed write can also require review. Codex can skip the completion event for a
+failed patch. A new review clears that pending attempt. Shell detection is best effort. Commands
 hidden inside scripts, tools outside Codex and external changes can escape detection.
 Use repository protections for enforcement across sessions.
 

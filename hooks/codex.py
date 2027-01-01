@@ -33,7 +33,7 @@ REASON = (
 SHELL = r"\b(?:ba|da|z|k)?sh\b"
 SHELL_STRING = re.compile(SHELL + r"""\s+-\w*c\s+(['"])(.*?)\1""", re.S)
 SHELL_DOC = re.compile(SHELL + r"[^;&|\n]*$")
-COMMIT = re.compile(r"\bgit\s+(?:(?:-c\s+\S+|--\S+|-C\s+(?P<repo>\S+))\s+)*commit\b")
+GIT_EDIT = re.compile(r"\bgit\s+(?:(?:-c\s+\S+|--\S+|-C\s+(?P<repo>\S+))\s+)*(?:commit|am|apply|cherry-pick|revert|rm|mv)\b")
 
 
 def shell_source(cmd: str) -> str:
@@ -72,13 +72,13 @@ def file_command(cmd: str) -> bool:
     return False
 
 
-def publishes(cmd: str) -> bool:
-    if PR_COMMAND.search(common.shell_only(cmd)):
-        return True
+def shell_commands(cmd: str):
+    yield cmd
     # Double quotes allow command substitution. Look at the command before the
     # first closing parenthesis even when a nested substitution computes a flag.
-    executable = re.sub(r"'[^']*'", "''", cmd)
-    return any(PR_COMMAND.search(m[1]) for m in re.finditer(r"(?:\$\(|`)([^)`]+)", executable))
+    executable = re.sub(r"'[^']*'", "''", common.HEREDOC_RE.sub(r"<<H\3", cmd))
+    for match in re.finditer(r"(?:\$\(|`)([^)`]+)", executable):
+        yield match[1]
 
 
 # A scratch log is not the target of an earlier redirect or in-place edit.
@@ -87,9 +87,9 @@ SCRATCH_LOG = re.compile(r""">>?\s*(?:"/tmp/[^"]*"|'/tmp/[^']*'|/tmp/[^\s;&|<>]+
 
 def shell_write(cmd: str) -> bool:
     cmd = SCRATCH_LOG.sub(">/dev/null", cmd)
-    # A commit changes its repo even if its message or redirected output lives under /tmp.
+    # Git changes its repo even if the input patch, message or output lives under /tmp.
     sh = common.shell_only(cmd)
-    for match in COMMIT.finditer(sh):
+    for match in GIT_EDIT.finditer(sh):
         repo = match["repo"]
         if repo:
             if not common.SKIP_PATH_RE.search(repo.rstrip("/") + "/"):
@@ -101,14 +101,12 @@ def shell_write(cmd: str) -> bool:
 
 
 def written(data: dict, write: bool) -> bool:
-    cmd = common.command_of(data)
     result = data.get("tool_response")
     if isinstance(result, dict) and (result.get("exit_code", 0) != 0 or result.get("success") is False):
         return False
     if data.get("tool_name") == "apply_patch":
         if isinstance(result, str) and result.startswith("Exit code: ") and not result.startswith("Exit code: 0\n"):
             return False
-        return any(not common.SKIP_PATH_RE.search(p) for p in PATCH_PATH.findall(cmd))
     # 0.180 Bash returns raw output, even for a nonzero exit. Never interpret stdout as status.
     return write
 
@@ -174,12 +172,13 @@ def update(data: dict, state: dict, pr: bool, write: bool) -> str | None:
     event = data.get("hook_event_name")
     revision = state["revision"]
     call = [common.str_field(data, "agent_id"), common.str_field(data, "tool_use_id")]
-    pending = state.get("pending", [])
+    queue = "patches" if data.get("tool_name") == "apply_patch" else "pending"
+    pending = state.get(queue, [])
     if pr:
         if pending:
             return "waiting"
         # PostToolUse would be too late for a write and publish in the same shell call.
-        if (revision and not state.get("approved")) or write:
+        if (revision and not state.get("approved")) or state.get("patches") or write:
             return "deny"
     elif event == "SubagentStop":
         review = state.get("review", {})
@@ -187,6 +186,10 @@ def update(data: dict, state: dict, pr: bool, write: bool) -> str | None:
             message = common.str_field(data, "last_assistant_message").strip()
             if message.startswith("VERDICT"):
                 state["approved"] = message == f"VERDICT → {review['directory']}/verdict.md | SHIP"
+                if state["approved"]:
+                    # Verification failures have no post event. Only a fresh reviewer
+                    # can clear these reservations. A later successful post still invalidates.
+                    state.pop("patches", None)
                 del state["review"]
     elif event == "Stop":
         message = common.str_field(data, "last_assistant_message")
@@ -206,8 +209,10 @@ def update(data: dict, state: dict, pr: bool, write: bool) -> str | None:
         register(data, state)
     elif event == "PreToolUse" and write:
         # A child can commit and keep running before the parent's next command.
+        if queue == "patches":
+            state.pop("review", None)
         if call not in pending:
-            state["pending"] = [*pending, call]
+            state[queue] = [*pending, call]
     elif event == "PostToolUse":
         if call in pending:
             pending.remove(call)
@@ -248,11 +253,14 @@ def main() -> None:
         return
     pr = write = False
     if data.get("tool_name") == "Bash":
-        cmd = shell_source(common.command_of(data))
-        pr = data.get("hook_event_name") == "PreToolUse" and publishes(cmd)
-        write = shell_write(cmd)
+        for cmd in shell_commands(shell_source(common.command_of(data))):
+            if data.get("hook_event_name") == "PreToolUse" and PR_COMMAND.search(common.shell_only(cmd)):
+                pr = True
+            write = write or shell_write(cmd)
         if not pr and not write:
             return
+    elif data.get("tool_name") == "apply_patch":
+        write = any(not common.SKIP_PATH_RE.search(p) for p in PATCH_PATH.findall(common.command_of(data)))
     try:
         action = handle(data, pr, write)
     except (OSError, ValueError, sqlite3.Error) as exc:
