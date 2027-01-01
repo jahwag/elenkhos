@@ -40,20 +40,28 @@ Tracking starts when the hooks are active. Earlier sessions and edits are not sc
 Run `$elenkhos --self` after your last edit **and commit**, then answer the
 reviewer's questions. Use a separate command to open or merge the PR. After a
 tracked edit or an explicit code review request, `gh pr create|merge`, `glab mr create|merge` and `hub pull-request`
-require an exact SHIP from the isolated code reviewer for this session and revision.
+require an exact SHIP from the isolated code reviewer for the commit being published.
 A pending round, a plan verdict, a self-assessment or `elenkhos: trivial` cannot
-unlock a PR. Any further edit, including by a subagent during review, requires
-a fresh review. Wait for pending shell writes to return before publishing. If Codex
-never delivers the completion event for an interrupted write, the gate stays closed
-in that session. Run a fresh review in a new session in that case.
-Keep Codex transcript recording enabled so the hook can match
-the reviewer's task path to its thread. Session state lives under `PLUGIN_DATA`.
+unlock a PR. A new commit requires a fresh review. Edits elsewhere, including in
+another worktree of the same repository, leave an approval in place.
+
+The published commit is `HEAD` of the directory the command runs in (`cd` is
+followed), or the one named by `--head <branch>`, `gh pr merge <branch>` or
+`--match-head-commit <full SHA>`. The hook makes no network calls, so for
+`gh pr merge <number>` it checks the local `HEAD`, not the PR's. Add
+`--match-head-commit` to have GitHub check it too. `git push` is not gated.
+
+Codex encrypts the reviewer's brief before hooks see it. The hook therefore
+recognizes a code reviewer by its task name (`elenkhos_review_<n>`) and
+`fork_turns="none"`, requires that it opened `agents/reviewer.md`, and takes the
+verdict and commit from its final line. It cannot check what else the brief said.
+Keep Codex transcript recording enabled so the hook can match the reviewer's task
+to its thread. Session state lives under `PLUGIN_DATA`.
 
 Codex reports nested JavaScript tool calls individually. The hook tracks successful
 patches and uses the Claude shell-write heuristics for Bash, including commits, merges and rebases.
-Scratch paths such as `/tmp/` are excluded. Bash can return only raw output, so a
-failed write can also require review. Codex can skip the completion event for a
-failed patch. A new review clears that pending attempt. Shell detection is best effort. Commands
+Scratch paths such as `/tmp/` are excluded. Bash reports no exit status, so a
+failed write can also start requiring review. Shell detection is best effort. Commands
 hidden inside scripts, tools outside Codex and external changes can escape detection.
 Use repository protections for enforcement across sessions.
 
