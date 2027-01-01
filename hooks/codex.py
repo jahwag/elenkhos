@@ -8,6 +8,7 @@ import shlex
 import sqlite3
 import subprocess
 import sys
+import time
 from contextlib import closing
 from pathlib import Path
 from types import SimpleNamespace
@@ -17,24 +18,34 @@ common = SimpleNamespace(**runpy.run_path(str(Path(__file__).with_name("auto-sel
 # Codex encrypts the spawn message before hooks see it. The task name and fork mode stay readable.
 REVIEW_TASK = re.compile(r"elenkhos_review(?:_\w+)?")
 HANDBACK = re.compile(
-    r"VERDICT → /\S*/elenkhos\.[A-Za-z0-9]+/verdict\.md \| "
-    r"(SHIP|FIX THEN RE-REVIEW|DON'T SHIP|BLOCKED)(?: ([0-9a-f]{40}|[0-9a-f]{64}))?"
+    r"VERDICT → /\S*/elenkhos\.[A-Za-z0-9]+/verdict\.md \| (?:SHIP (?P<ship>[0-9a-f]{40}|[0-9a-f]{64})"
+    r"|(?:FIX THEN RE-REVIEW|DON['’]T SHIP|BLOCKED)\b(?:.*?\b(?P<refused>[0-9a-f]{40}|[0-9a-f]{64})\b)?.*)",
+    re.S,
 )
-DEFAULTS = {"revision": 0, "reviewed": 0, "reminded": 0, "reviewers": {}, "approved": [], "rejected": ""}
+# reviewers: task -> [edit count, time] at spawn. approved: commit -> when its review started.
+DEFAULTS = {"revision": 0, "reviewed": 0, "reminded": 0, "reviewers": {}, "approved": {}, "rejected": ""}
 SPAWNS = {"spawn_agent", "collaborationspawn_agent", "collaboration.spawn_agent"}
 PATCH_PATH = re.compile(r"^\*\*\* (?:Add File|Update File|Delete File|Move to): (.+)$", re.M)
 REPO_FLAG = r"(?:\s+(?:-R\s*|--repo(?:=|\s+))\S+)?"
 PR_COMMAND = re.compile(
-    rf"""(?:^|[\s;&|('"/])(?:(?:gh|glab){REPO_FLAG}\s+(?:pr|mr){REPO_FLAG}\s+(?:create|merge)|hub\s+pull-request)\b"""
+    rf"""(?:^|[\s;&|('"/])(?:(?P<tool>gh|glab){REPO_FLAG}\s+(?:pr|mr){REPO_FLAG}\s+(?P<verb>create|merge)"""
+    r"|hub\s+pull-request)\b"
 )
-REV_FLAG = re.compile(r"(?:^|\s)(?:--(?:head|source-branch|match-head-commit|sha)(?:=|\s+)|-H=?\s*)([^\s)]+)")
-# `gh pr merge <branch>`. A number or URL can't be resolved without the network.
-MERGE_BRANCH = re.compile(r"\s+(?!\d+(?:[\s>)]|$)|\d*[<>]|https?:|[-#&$'\"(])([^\s)]+)")
+# What names the published commit. Short flags can be combined with boolean ones (`-dH branch`).
+REV_FLAG = {
+    ("gh", "create"): r"--head[=\s]\s*|-[defw]*H[=\s]?\s*",
+    ("gh", "merge"): r"--match-head-commit[=\s]\s*",
+    ("glab", "create"): r"--source-branch[=\s]\s*|-[fwy]*s[=\s]?\s*",
+    ("glab", "merge"): r"--sha[=\s]\s*",
+    (None, None): r"--head[=\s]\s*|-h[=\s]?\s*",
+}
+# These move the shell somewhere the hook does not follow.
+UNKNOWN_CD = re.compile(r"\b(?:pushd|popd)\b|\bcd\s*(?:[;&|]|$)")
 REASON = (
     "Elenkhos requires an independent SHIP on the exact commit this publishes. Commit your work, "
     "run $elenkhos --self with a fresh isolated code reviewer, answer its rounds and wait for SHIP. "
-    "A new commit needs a new review. Run PR commands separately from writes, from the worktree that has "
-    "the commit, or name it with --head <branch> or --match-head-commit <full SHA>."
+    "A new commit needs a new review. Run PR commands separately from writes. Create the PR from the worktree "
+    "that has the commit, or with --head <branch>. Merge with --match-head-commit <full SHA> (glab: --sha)."
 )
 
 
@@ -85,12 +96,13 @@ def file_command(cmd: str) -> bool:
 
 
 def shell_commands(cmd: str):
-    yield cmd
+    """Each command to inspect, with the shell text before it."""
+    yield "", cmd
     # Double quotes allow command substitution. Look at the command before the
     # first closing parenthesis even when a nested substitution computes a flag.
     executable = re.sub(r"'[^']*'", "''", common.HEREDOC_RE.sub(r"<<H\3", cmd))
     for match in re.finditer(r"(?:\$\(|`)([^)`]+)", executable):
-        yield match[1]
+        yield executable[: match.start()], match[1]
 
 
 # A scratch log is not the target of an earlier redirect or in-place edit.
@@ -131,34 +143,38 @@ def flatten(cmd: str) -> str:
     return common.QUOTED_RE.sub(word, common.HEREDOC_RE.sub(r"<<H\3", cmd)).replace("\n", ";")
 
 
-def resolve(where: str, rev: str) -> str:
-    """The full commit SHA, or an empty string when Git can't tell."""
-    if re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", rev):
-        return rev
-    if rev.startswith("-"):
-        return ""
+def resolve(where: str, rev: str) -> tuple[str, int]:
+    """The full SHA and commit time, or an empty SHA when Git can't tell."""
+    cmd = ["git", "-C", where, "rev-list", "-1", "--timestamp", rev + "^{commit}", "--"]
     try:
-        cmd = ["git", "-C", where, "rev-parse", "--verify", "--quiet", rev + "^{commit}"]
-        return subprocess.run(cmd, capture_output=True, text=True, timeout=5).stdout.strip()
+        out = subprocess.run(cmd, capture_output=True, text=True, timeout=5).stdout.split()
     except (OSError, ValueError, subprocess.SubprocessError):
-        return ""
+        out = []
+    return (out[1], int(out[0])) if len(out) == 2 and not rev.startswith("-") else ("", 0)
 
 
-def published(source: str, cwd: str) -> list[tuple[str, str]]:
-    """The directory and commit behind each PR command, following `cd` and explicit revisions."""
+def published(source: str, cwd: str) -> list[tuple[str, str, int]]:
+    """The directory, commit and commit time behind each PR command."""
     out = []
-    for cmd in shell_commands(source):
+    for before, cmd in shell_commands(source):
         flat = flatten(cmd)
         for match in PR_COMMAND.finditer(flat):
+            # A `cd` in a closed subshell or substitution does not move this command.
+            path, outer = flatten(before) + flat[: match.start()], ""
+            while path != outer:
+                path, outer = re.sub(r"\([^()]*\)", "", path), path
             where = cwd
-            # A substitution inherits the directory of the command around it.
-            for cd in common.CD_RE.finditer(flat[: match.start()] if cmd is source else flatten(source)):
+            for cd in common.CD_RE.finditer(path):
                 where = os.path.join(where, os.path.expanduser(cd[2]))
             end = common.SEP_RE.search(flat, match.end())
             args = flat[match.end() : end.start() if end else None]
-            rev = REV_FLAG.search(args) or (match[0].endswith("merge") and MERGE_BRANCH.match(args))
-            # gh accepts owner:branch for a fork.
-            out.append((where, resolve(where, rev[1].split(":")[-1] if rev else "HEAD")))
+            rev = re.search(rf"(?:^|\s)(?:{REV_FLAG[match['tool'], match['verb']]})([^\s)]+)", args)
+            if UNKNOWN_CD.search(path) or (match["verb"] == "merge" and not rev):
+                # Local HEAD says nothing about the PR being merged. The flag makes the host check it.
+                out.append((where, "", 0))
+            else:
+                # gh accepts owner:branch for a fork.
+                out.append((where, *resolve(where, rev[1].split(":")[-1] if rev else "HEAD")))
     return out
 
 
@@ -200,27 +216,31 @@ def reviewer_task(data: dict, state: dict) -> tuple[str, bool]:
 
 def record_verdict(data: dict, state: dict) -> None:
     message = common.str_field(data, "last_assistant_message").strip()
-    if not message.startswith("VERDICT"):
+    if "VERDICT" not in message:
         return
     task, instructed = reviewer_task(data, state)
     if not task:
         return
     match = HANDBACK.fullmatch(message)
-    result, commit = match.groups() if match else ("", None)
-    if result != "SHIP":
-        # A verdict that names no commit could be about any of them.
-        state["approved"] = [c for c in state["approved"] if commit and c != commit]
-    elif not commit:
-        state["rejected"] = f"{task} named no commit. Ask it to end with exactly `{message} <full commit SHA>`."
+    if not match:
+        state["rejected"] = (
+            f"{task} did not end with exactly `VERDICT → <round dir>/verdict.md | SHIP <full commit SHA>`. "
+            "Ask it for that line alone."
+        )
+    elif not match["ship"]:
+        # A refusal that names no commit could be about any of them.
+        refused = match["refused"]
+        state["approved"] = {c: t for c, t in state["approved"].items() if refused and c != refused}
     elif not instructed:
         state["rejected"] = f"{task} never opened agents/reviewer.md. Spawn a reviewer with the full brief."
     else:
+        revision, started = state["reviewers"][task]
         state["rejected"] = ""
-        state["approved"] = [*(c for c in state["approved"] if c != commit), commit]
-        state["reviewed"] = max(state["reviewed"], state["reviewers"][task])
+        state["approved"][match["ship"]] = started
+        state["reviewed"] = max(state["reviewed"], revision)
 
 
-def update(data: dict, state: dict, commits: list[tuple[str, str]], write: bool) -> str | None:
+def update(data: dict, state: dict, commits: list[tuple[str, str, int]], write: bool) -> str | None:
     """Record the event. Returns why to deny a PR command or send a reminder."""
     event = data.get("hook_event_name")
     tool = common.str_field(data, "tool_name")
@@ -233,11 +253,13 @@ def update(data: dict, state: dict, commits: list[tuple[str, str]], write: bool)
         # the branch was written before this session began.
         if not revision and not state["reviewers"]:
             return None
-        for where, commit in commits:
+        for where, commit, committed in commits:
             if not commit:
                 return f"Could not tell which commit this publishes from {where}. {REASON}"
             if commit not in state["approved"]:
                 return " ".join(filter(None, [f"{commit[:12]} in {where} has no SHIP.", state["rejected"], REASON]))
+            if committed > state["approved"][commit]:
+                return f"{commit[:12]} in {where} was committed after its review started. {REASON}"
     elif event == "SubagentStop":
         record_verdict(data, state)
     elif event == "Stop":
@@ -258,7 +280,7 @@ def update(data: dict, state: dict, commits: list[tuple[str, str]], write: bool)
         task = common.str_field(args, "task_name")
         isolated = args.get("fork_turns") == "none" and not data.get("agent_id")
         if event == "PreToolUse" and isolated and REVIEW_TASK.fullmatch(task):
-            state["reviewers"][f"/root/{task}"] = revision
+            state["reviewers"][f"/root/{task}"] = [revision, time.time()]
             state["rejected"] = ""
     elif write and (event == "PreToolUse" if tool == "Bash" else event == "PostToolUse" and patched(data)):
         # Bash counts from the start. It reports no exit status, and a child can commit and keep running.
@@ -266,7 +288,7 @@ def update(data: dict, state: dict, commits: list[tuple[str, str]], write: bool)
     return None
 
 
-def handle(data: dict, commits: list[tuple[str, str]], write: bool) -> str | None:
+def handle(data: dict, commits: list[tuple[str, str, int]], write: bool) -> str | None:
     session = common.str_field(data, "session_id")
     base = os.environ.get("PLUGIN_DATA") or os.environ.get("CLAUDE_PLUGIN_DATA")
     if not session or not base:
@@ -302,11 +324,11 @@ def main() -> None:
         if data.get("hook_event_name") != "PreToolUse":
             return
         source = shell_source(common.command_of(data))
-        for cmd in shell_commands(source):
+        for _, cmd in shell_commands(source):
             write = write or shell_write(cmd)
             if not commits and PR_COMMAND.search(common.shell_only(cmd)):
                 cwd = common.str_field(data, "cwd")
-                commits = published(source, cwd) or [(cwd, "")]
+                commits = published(source, cwd) or [(cwd, "", 0)]
         if not commits and not write:
             return
     elif data.get("tool_name") == "apply_patch":

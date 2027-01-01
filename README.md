@@ -45,11 +45,13 @@ A pending round, a plan verdict, a self-assessment or `elenkhos: trivial` cannot
 unlock a PR. A new commit requires a fresh review. Edits elsewhere, including in
 another worktree of the same repository, leave an approval in place.
 
-The published commit is `HEAD` of the directory the command runs in (`cd` is
-followed), or the one named by `--head <branch>`, `gh pr merge <branch>` or
-`--match-head-commit <full SHA>`. The hook makes no network calls, so for
-`gh pr merge <number>` it checks the local `HEAD`, not the PR's. Add
-`--match-head-commit` to have GitHub check it too. `git push` is not gated.
+A new PR publishes `HEAD` of the directory the command runs in (`cd` is followed), or
+the branch given with `--head` (`--source-branch` for `glab`). A merge must name the reviewed commit:
+`gh pr merge <n> --match-head-commit <full SHA>` or `glab mr merge <n> --sha <full SHA>`.
+The host then refuses the merge if the PR has moved on. Run it in a worktree of that
+repository, so the hook can check that the commit existed before its review started.
+When the hook can't tell which commit is meant, for example from a shell variable, it
+denies the command. `git push` is not gated.
 
 Codex encrypts the reviewer's brief before hooks see it. The hook therefore
 recognizes a code reviewer by its task name (`elenkhos_review_<n>`) and

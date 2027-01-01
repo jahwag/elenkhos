@@ -6,6 +6,7 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -31,11 +32,13 @@ class Gate(unittest.TestCase):
         self.git("init", "-q", "-b", "main", str(self.repo), cwd=self.base)
         self.head = self.commit(event=False)
 
-    def git(self, *args, cwd=None):
-        return subprocess.run([*GIT, *args], cwd=cwd or self.repo, check=True, capture_output=True, text=True).stdout.strip()
+    def git(self, *args, cwd=None, env=None):
+        cmd = [*GIT, *args]
+        return subprocess.run(cmd, cwd=cwd or self.repo, check=True, capture_output=True, text=True, env=env).stdout.strip()
 
-    def commit(self, cwd=None, event=True):
-        self.git("commit", "-q", "--allow-empty", "-m", "change", cwd=cwd)
+    def commit(self, cwd=None, event=True, later=0):
+        date = {"GIT_COMMITTER_DATE": f"@{int(time.time()) + later} +0000"}
+        self.git("commit", "-q", "--allow-empty", "-m", "change", cwd=cwd, env={**os.environ, **date})
         if event:
             self.edit("git commit -m change", cwd=str(cwd or self.repo))
         return self.git("rev-parse", "HEAD", cwd=cwd)
@@ -99,27 +102,65 @@ class Gate(unittest.TestCase):
         )
 
     def test_encrypted_brief_unlocks_the_reviewed_commit(self):
-        self.commit()
+        reviewed = self.commit()
         self.assertIn("has no SHIP", self.pr())
         self.spawn()
         self.assertTrue(self.pr())
         self.verdict(message="ROUND 1 → /tmp/elenkhos.ABC12345/round-1.md | 1 questions, 0 blockers")
         self.assertTrue(self.pr())
         self.verdict()
-        for cmd in ("gh pr create --fill", "gh pr merge", "gh pr merge 12 --squash", "glab mr create", "hub pull-request"):
+        for cmd in (
+            "gh pr create --fill",
+            "glab mr create",
+            "hub pull-request",
+            f"gh pr merge 12 --match-head-commit {reviewed}",
+        ):
             self.assertIsNone(self.pr(cmd), cmd)
         self.commit()
         self.assertTrue(self.pr())
+
+    def test_commit_made_during_the_review(self):
+        self.commit()
+        self.spawn()
+        self.commit(later=60)
+        self.verdict()
+        self.assertIn("committed after its review started", self.pr())
+
+    def test_merge_must_name_the_commit(self):
+        reviewed = self.commit()
+        self.git("branch", "other")
+        self.spawn()
+        self.verdict()
+        unreviewed = self.git("rev-parse", "HEAD~1")
+        for cmd in (
+            f"gh pr merge --squash 12 --match-head-commit {reviewed}",
+            f"gh pr merge --match-head-commit={reviewed} -sd",
+            f"glab mr merge 12 --squash --sha {reviewed}",
+        ):
+            self.assertIsNone(self.pr(cmd), cmd)
+        for cmd in (
+            "gh pr merge",
+            "gh pr merge 12 --squash",
+            "gh pr merge --squash other",
+            "gh pr merge https://github.com/o/r/pull/12",
+            "glab mr merge 12 -s",
+            'gh pr merge 12 --match-head-commit "$SHA"',
+            f"gh pr merge 12 --match-head-commit {'0' * 40}",
+            f"gh pr merge 1 --match-head-commit {reviewed} && gh pr merge 2",
+        ):
+            self.assertIn("Could not tell which commit", self.pr(cmd) or "", cmd)
+        for cmd in (f"gh pr merge 12 --match-head-commit {unreviewed}", f"glab mr merge --sha={unreviewed}"):
+            self.assertIn("has no SHIP", self.pr(cmd) or "", cmd)
 
     def test_other_worktrees_do_not_void_approval(self):
         other = self.base / "other"
         self.git("worktree", "add", "-q", "-b", "other", str(other))
         reviewed = self.commit()
         self.spawn()
-        unreviewed = self.commit(cwd=other)
+        self.commit(cwd=other)
         self.verdict(commit=reviewed)
         self.assertIsNone(self.pr())
-        unreviewed = self.commit(cwd=other)
+        self.commit(cwd=other)
         # A long write that never reports back must not lock the gate.
         self.event("PreToolUse", tool_name="Bash", tool_input={"command": "bench > out.json"}, cwd=str(other))
         self.assertIsNone(self.pr())
@@ -127,24 +168,38 @@ class Gate(unittest.TestCase):
             f"cd {self.repo} && gh pr create",
             f'git push\ncd "{self.repo}"\ngh pr create',
             f'cd {self.repo} && url="$(gh pr create --fill)"',
+            f"(cd {other} && git log -1); cd {self.repo}; gh pr create",
             "gh pr create --head main",
             'gh pr create --title "see --head other" --head="main"',
             "gh pr create -H owner:main",
-            "gh pr merge main --squash",
-            f"gh pr merge 12 --match-head-commit {reviewed}",
+            "gh pr create -dHmain",
+            "glab mr create -fs main",
         ):
             self.assertIsNone(self.pr(cmd, cwd=str(other)), cmd)
         for cmd in (
             f"cd {other} && gh pr create",
+            f"(cd {other} && gh pr create)",
             f'cd {other} && url="$(gh pr create --fill)"',
+            f"cd {other}; (cd {self.repo} && git log -1); gh pr create",
+            f"cd {other}; x=$(cd {self.repo} && pwd); gh pr create",
             "gh pr create --head other",
             "gh pr create -Hother",
-            "gh pr merge other",
-            "gh pr merge 12 && gh pr merge other",
-            f"gh pr merge 12 --match-head-commit {unreviewed}",
+            "gh pr create -dH other",
+            "glab mr create -s other",
+            "glab mr create -sother",
+            "glab mr create --source-branch=other",
+            "gh pr create && gh pr create --head other",
         ):
             self.assertIn("has no SHIP", self.pr(cmd) or "", cmd)
-        for cmd in ('cd "$REPO" && gh pr create', 'gh pr create --head "$BRANCH"', "gh pr create --head missing"):
+        for cmd in (
+            'cd "$REPO" && gh pr create',
+            f"pushd {other} && gh pr create",
+            "cd; gh pr create",
+            "cd - && gh pr create",
+            'gh pr create --head "$BRANCH"',
+            "gh pr create --head missing",
+            "gh pr create --head --fill",
+        ):
             self.assertIn("Could not tell which commit", self.pr(cmd) or "", cmd)
 
     def test_parallel_reviews(self):
@@ -153,24 +208,37 @@ class Gate(unittest.TestCase):
         self.verdict()
         second = self.commit()
         self.spawn("elenkhos_review_2")
-        self.assertIsNone(self.pr(f"gh pr merge --match-head-commit {first}"))
+        merge_first = f"gh pr merge --match-head-commit {first}"
+        self.assertIsNone(self.pr(merge_first))
         self.assertTrue(self.pr())
         self.verdict(agent_path="/root/elenkhos_review_2")
         self.assertIsNone(self.pr())
         self.verdict("DON'T SHIP", agent_path="/root/elenkhos_review_2")
         self.assertTrue(self.pr())
-        self.assertIsNone(self.pr(f"gh pr merge --match-head-commit {first}"))
-        # A negative verdict that names no commit could be about any of them.
+        self.assertIsNone(self.pr(merge_first))
+        # A refusal that names no commit could be about any of them.
         self.verdict(commit=second)
-        self.verdict(message=HANDBACK + "BLOCKED")
+        self.verdict(message=HANDBACK + "BLOCKED (no CI access)")
         self.assertTrue(self.pr())
-        self.assertTrue(self.pr(f"gh pr merge --match-head-commit {first}"))
+        self.assertTrue(self.pr(merge_first))
 
     def test_rejected_verdicts_say_why(self):
-        self.commit()
+        first = self.commit()
         self.spawn()
-        self.verdict(message=HANDBACK + "SHIP")
-        self.assertIn("named no commit", self.pr())
+        self.verdict()
+        head = self.commit()
+        self.spawn()
+        for message in (
+            HANDBACK + "SHIP",
+            f"{HANDBACK}SHIP {head[:12]}",
+            f"{HANDBACK}SHIP {head} with fixes",
+            f"`{HANDBACK}SHIP {head}`",
+            f"All good.\n{HANDBACK}SHIP {head}",
+        ):
+            self.spawn()
+            self.verdict(message=message)
+            self.assertIn("did not end with exactly", self.pr() or "", message)
+            self.assertIsNone(self.pr(f"gh pr merge --match-head-commit {first}"), message)
         self.verdict(opened=False)
         self.assertIn("never opened agents/reviewer.md", self.pr())
         self.verdict()
